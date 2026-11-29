@@ -24,7 +24,7 @@ MVPでは、次の使い方を想定しています。
 
 ## 現在できること
 
-ローカルで、管理CLIによる架空User作成・パスワード再設定、ログイン・本人情報表示、自分のCollection設定と保存済みReportの取得、ログアウトまでつながっています。保護URLはログイン後に安全な戻り先へ復帰します。既存設定とReportの取得に加え、停止中Collection本体の新規保存と同じ要求の再試行に対応します。停止中Collection本体の編集と競合検出・安全な再試行にも対応します。停止中Collectionの対象・情報源・Schedule追加/編集を同じ画面で一括保存できます。有効化・削除・並べ替え等は後続範囲で、Report本文は安全なMarkdown表示に対応します。
+ローカルで、管理CLIによる架空User作成・パスワード再設定、ログイン・本人情報表示、自分のCollection設定と保存済みReportの取得、ログアウトまでつながっています。保護URLはログイン後に安全な戻り先へ復帰します。既存設定とReportの取得に加え、停止中Collection本体の新規保存と同じ要求の再試行に対応します。停止中Collection本体・WatchTargetの追加/編集/並べ替え、情報源・Schedule追加/編集を同じ画面で一括保存できます。有効化・削除等は後続範囲で、Report本文は安全なMarkdown表示に対応します。
 
 最初は[新規環境の起動・確認手順](docs/verification-issue-17.md)に従ってください。`make verify-issue17` は通常DBを止めず、専用の使い捨てDBで新規構築・実DB障害と復旧・ブラウザ操作を検証します。
 
@@ -127,7 +127,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 
 ### 保存済みReport一覧の追加取得（Issue #86）
 
-`/reports` は新しい順に30件まで表示し、「もっと読む」で30件ずつ追加します。続きの失敗は表示済み項目を残して再試行でき、一覧から離れる/再読み込みすると最初から表示します。新しい先頭分は再読み込みで確認します。日付別の予定・結果と4状態は直下の「日付別の保存済み予定・結果（Issue #88）」、Collection別表示は「Collection別の保存済み予定・結果（Issue #90）」を参照してください。ホームのCollection一覧と最新保存Reportへの導線は「ホーム（Issue #92）」を参照してください。Collection設定一覧/編集からReportへの導線は初期MVPでは持たせません。ホーム当日状態・並べ替えは後続です。
+`/reports` は新しい順に30件まで表示し、「もっと読む」で30件ずつ追加します。続きの失敗は表示済み項目を残して再試行でき、一覧から離れる/再読み込みすると最初から表示します。新しい先頭分は再読み込みで確認します。日付別の予定・結果と4状態は直下の「日付別の保存済み予定・結果（Issue #88）」、Collection別表示は「Collection別の保存済み予定・結果（Issue #90）」を参照してください。ホームと本日状態は「ホーム（Issue #92・#94）」、ホームからのCollection表示順保存は「ホーム表示順（Issue #96）」、設定画面でのWatchTarget並べ替えは「WatchTarget表示順（Issue #100）」を参照してください。Collection設定一覧/編集からReportへの導線は初期MVPでは持たせません。
 
 検証入口は `make verify-report-pages`、手動の架空35件seedは `make seed-report-pages LOGIN_ID=fictional_user`。本作業では通常DBへseedを行わず、専用の使い捨て環境だけで検証します。[API契約](docs/API仕様/get-api-reports.md#30件ずつのcursor追加取得)・[検証手順](backend/README.md#保存済みreport一覧の追加取得issue-86)を参照してください。
 
@@ -152,3 +152,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 `/home` で本人の現在Collectionと現在名を表示し、各Collectionに保存済み成功Reportがある場合だけ既存詳細へのリンクを表示します。リンクを主導線として維持し、JST本日の保存済みJobがあるCollectionには4状態の件数を補助表示します。生成や外部取得は行いません。
 
 検証入口は `make verify-home`。使い捨てDB/架空データ/Chromiumでホームの保存済み表示順変更、Collection一覧との一致、保存再送・競合・rollback、migration Up/Down時の列権限、旧作成/更新要求replayとの互換を確認します。既存の最新選択、4状態とJST境界、Job/Attemptの成功条件、空Collection、認証復帰、Report詳細への導線も回帰確認します。[画面仕様](docs/画面仕様/ホーム.md)・[順序更新API](docs/API仕様/put-api-collection-order.md)・[ホームAPI](docs/API仕様/get-api-home.md)を参照してください。
+
+## WatchTarget表示順（Issue #100）
+
+停止中Collection詳細の編集で保存済み行と新規行を上下移動し、Collection本体や対象内容と一緒に一括保存します。同じ順序の疎/同値値と既存要求のdigest/replayを維持し、有効化・削除・生成は行いません。隔離検証入口は `make verify-watch-target-order` です。[編集画面](docs/画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)と[更新API](docs/API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)を参照してください。

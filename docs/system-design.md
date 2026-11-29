@@ -1119,3 +1119,13 @@ APIは既存の認証/CSRF保護下で、user_id由来の `hashtextextended(user
 全体versionと既存の作成/更新要求digest・replayを維持し、更新対象のdisplay_order・version・updated_atと本人/key/input_digest要求記録を同一transactionで保存する。変更のない行のversionは増やさず、全体が既に希望順なら要求記録だけを保存する。既存の成功済み作成/更新要求は先にdigest/replay照合され、同一要求再送は元の結果だけを返して現在順序を戻さない。順序変更後に古いversionで新しく編集する要求は競合する。トランザクション失敗時は一部の順序を残さない。現行にはCollection削除APIがない。将来の削除も同じowner lockを共有し、関連履歴条件を維持する必要がある。
 
 新しい要求記録のmigrationはAPIに必要なSELECT/INSERTのみを許可し、Collectionへdisplay_order/version/updated_atの列UPDATEだけを付与する。表示順一意制約、追加index、runtime/依存は設けない。下書き・要求入力を永続化せず、読み取りのhome latest Reportと本日状態、設定/履歴/Reportは変更しない。詳しい契約は[API](API仕様/put-api-collection-order.md)・[画面](画面仕様/ホーム.md#collection表示順の変更issue-96)を参照する。
+
+## 停止中Collection内WatchTargetの並べ替え（Issue #100）
+
+既存の `/collections/{ULID}` 編集モードに上下移動を加える。フロントは保存済みULIDと画面内だけの新規client keyを使って混在draftを順序どおりに描画し、既存の本体/対象編集と同じ「保存」から `PATCH /api/collections/{ULID}` を1回送る。保存成功後は既存詳細GETを再取得し、設定一覧と再読込にも同じ順序を反映する。失敗/競合/結果不明は本体・対象・順序を保持し、取消/route離脱/session epoch変更/logoutでdraftと要求状態を消去して遅延応答を破棄する。ON/OFF表示は既存値を保つだけで編集操作を追加しない。
+
+PATCHへ任意の `target_order` を加える。全保存済み対象はULID、新規行はtarget変更行のclient keyで指す完全列とする。ユーザーの作成/編集要求と同じtransaction advisory lock `hashtextextended(user_id,18)` を取り、保存済request digest/replayを先に照合、停止状態・Collection全体version・対象集合を確認後、Collection本体/既存対象/新規対象/順序/版/result_version付き要求記録を同一transactionで確定する。旧PATCHには新フィールドをmarshalしないため既存digestを維持し、旧create/update成功要求の再送は後から順序が変わっても現在順序を戻さない。
+
+最終ID列が現在の `display_order,id` 順と等しければ対象順序値とupdated_atは変更しない。同値・疎な既存値もそのまま維持する。実際に移動した場合のみ必要行へ0始まり連番を適用し、値が変わる行だけ更新する。既存PATCHの版契約に従いCollection versionは受理された新しい保存ごとに一度進む。順序付きの新規行は一時的な安全値でINSERTし、疎な既存値の整数上限に依存せず最終順を適用する。target_orderを持たない旧要求は既存末尾追加を維持する。display_orderの一意制約/index、登録総数上限、独立保存経路は追加しない。API権限は新しいmigrationでdisplay_order列UPDATEだけを付け、Downもその権限だけを戻す。
+
+通常DBやAWSには適用せず、使い捨てDB/架空データ/Chromiumで停止中Collectionの既存複数行+新規行の移動→一括保存→詳細/一覧/再読込を通す。認証/CSRF/所有者、順序と追加・編集の同時確定、同一要求再送・旧digest互換、競合/並行保存、途中失敗rollback、DB停止復旧、履歴とenabled不変、入力保持/認証消去を検証する。[API](API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)・[画面](画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)を参照する。

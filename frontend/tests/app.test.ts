@@ -945,7 +945,7 @@ describe('Collection body editing', () => {
     expect(app.find('#edit-title').exists()).toBe(false)
     expect(app.text()).toContain('編集後')
     expect(app.text()).toContain('365日前から')
-    expect(JSON.parse(sent!.body as string)).toEqual({ name: '編集後', research_instruction: '', initial_lookback_mode: 'days', initial_lookback_days: 365, version: '1' })
+    expect(JSON.parse(sent!.body as string)).toEqual({ name: '編集後', research_instruction: '', initial_lookback_mode: 'days', initial_lookback_days: 365, version: '1', target_order: [] })
     expect((sent!.headers as Record<string, string>)['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     await router.push('/collections')
     await flushPromises()
@@ -1101,6 +1101,62 @@ describe('Collection and target atomic editing', () => {
     expect(attempts).toHaveLength(1)
     expect(JSON.parse(attempts[0].body as string)).toMatchObject({ name: '本体も変更', version: '1', targets: [{ id: otherId, name: '既存対象', instruction: '変更指示' }, { id: null, name: '新規対象', instruction: '' }] })
     expect(app.find('#edit-title').exists()).toBe(false)
+  })
+  test('moves saved and new rows together, keeps a source with its target, and submits the complete order', async () => {
+    const source = { id: collectionID2, watch_target_id: otherId, name: 'B情報源', url: 'https://example.com/b', instruction: 'Bの情報源指示' }
+    const targetA = { ...existing, id, name: '対象A', display_order: 4, sources: [] }
+    const targetB = { ...existing, id: otherId, name: '対象B', display_order: 4, sources: [source] }
+    let current = { ...collection, targets: [targetA, targetB] }
+    let sent: RequestInit | undefined
+    const { app, router } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') {
+        sent = options
+        const body = JSON.parse(options.body as string)
+        const newTarget = body.targets.find((target: { id: string | null }) => target.id === null)
+        const persistedNew = { id: collectionID2, name: newTarget.name, instruction: newTarget.instruction, enabled: true, display_order: 0, sources: [] }
+        current = {
+          ...current,
+          version: '2',
+          targets: body.target_order.map((entry: { id?: string, client_key?: string }, index: number) => {
+            const target = entry.id === id ? targetA : entry.id === otherId ? targetB : persistedNew
+            const changedSource = body.sources?.find((item: { watch_target_id: string }) => item.watch_target_id === target.id)
+            return { ...target, ...body.targets.find((item: { id: string | null }) => item.id === target.id), display_order: index, sources: changedSource ? [{ ...source, ...changedSource }] : target.sources }
+          }),
+        }
+        return response({ id, version: '2' })
+      }
+      return response(current)
+    })
+    await click('編集')
+    await click('対象 2を上へ')
+    expect(app.findAll('section[aria-labelledby="targets-title"] > fieldset').map(row => (row.get('input').element as HTMLInputElement).value)).toEqual(['対象B', '対象A'])
+    await click('対象を追加')
+    await app.get('#target-name-2').setValue('取り消す行')
+    await click('追加を取り消す')
+    await click('対象を追加')
+    await app.get('#target-name-2').setValue('新規対象')
+    await click('対象 3を上へ')
+    expect(app.findAll('section[aria-labelledby="targets-title"] > fieldset').map(row => (row.get('input').element as HTMLInputElement).value)).toEqual(['対象B', '新規対象', '対象A'])
+    expect(app.find('button[aria-label="対象 1を上へ"]').attributes('disabled')).toBeDefined()
+    expect(app.find('button[aria-label="対象 3を下へ"]').attributes('disabled')).toBeDefined()
+    const sourceInput = app.findAll('input').find(input => input.attributes('id')?.startsWith('source-name-'))!
+    await sourceInput.setValue('変更したB情報源')
+    await click('保存')
+    const payload = JSON.parse(sent!.body as string)
+    expect(payload.target_order).toHaveLength(3)
+    expect(payload.target_order[0]).toEqual({ id: otherId })
+    expect(payload.target_order[1]).toEqual({ client_key: payload.targets.find((target: { id: string | null }) => target.id === null).client_key })
+    expect(payload.target_order[2]).toEqual({ id })
+    expect(payload.targets).toHaveLength(1)
+    expect(payload.sources).toMatchObject([{ watch_target_id: otherId, name: '変更したB情報源' }])
+    expect(app.find('#edit-title').exists()).toBe(false)
+    expect(app.findAll('.collection-settings article section h4').map(node => node.text())).toEqual(['対象B（OFF）', '新規対象（ON）', '対象A（OFF）'])
+    await router.push('/collections')
+    await flushPromises()
+    await router.push(`/collections/${id}`)
+    await flushPromises()
+    expect(app.findAll('.collection-settings article section h4').map(node => node.text())).toEqual(['対象B（OFF）', '新規対象（ON）', '対象A（OFF）'])
   })
   test('target retry retains exact payload and key; all fields freeze; conflict compares and resets whole draft', async () => {
     const attempts: RequestInit[] = []

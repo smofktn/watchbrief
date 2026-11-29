@@ -73,6 +73,28 @@ func (q *Queries) AppendCollectionTarget(ctx context.Context, arg AppendCollecti
 	return err
 }
 
+const appendCollectionTargetForOrder = `-- name: AppendCollectionTargetForOrder :exec
+INSERT INTO app.watch_targets(id, collection_id, name, instruction, enabled, display_order)
+VALUES ($1, $2, $3, $4, true, 0)
+`
+
+type AppendCollectionTargetForOrderParams struct {
+	ID           string
+	CollectionID string
+	Name         string
+	Instruction  string
+}
+
+func (q *Queries) AppendCollectionTargetForOrder(ctx context.Context, arg AppendCollectionTargetForOrderParams) error {
+	_, err := q.db.Exec(ctx, appendCollectionTargetForOrder,
+		arg.ID,
+		arg.CollectionID,
+		arg.Name,
+		arg.Instruction,
+	)
+	return err
+}
+
 const collectionScheduleID = `-- name: CollectionScheduleID :one
 SELECT id FROM app.collection_schedules WHERE collection_id = $1
 `
@@ -98,6 +120,38 @@ func (q *Queries) CollectionSourceTarget(ctx context.Context, arg CollectionSour
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const collectionTargetOrder = `-- name: CollectionTargetOrder :many
+SELECT id, display_order FROM app.watch_targets
+WHERE collection_id = $1
+ORDER BY display_order, id
+FOR UPDATE
+`
+
+type CollectionTargetOrderRow struct {
+	ID           string
+	DisplayOrder int32
+}
+
+func (q *Queries) CollectionTargetOrder(ctx context.Context, collectionID string) ([]CollectionTargetOrderRow, error) {
+	rows, err := q.db.Query(ctx, collectionTargetOrder, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CollectionTargetOrderRow
+	for rows.Next() {
+		var i CollectionTargetOrderRow
+		if err := rows.Scan(&i.ID, &i.DisplayOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const collectionUpdateRequest = `-- name: CollectionUpdateRequest :one
@@ -165,6 +219,22 @@ func (q *Queries) RecordCollectionUpdate(ctx context.Context, arg RecordCollecti
 		arg.InputDigest,
 		arg.ResultVersion,
 	)
+	return err
+}
+
+const setCollectionTargetOrder = `-- name: SetCollectionTargetOrder :exec
+UPDATE app.watch_targets SET display_order = $3, updated_at = clock_timestamp()
+WHERE id = $1 AND collection_id = $2 AND display_order <> $3
+`
+
+type SetCollectionTargetOrderParams struct {
+	ID           string
+	CollectionID string
+	DisplayOrder int32
+}
+
+func (q *Queries) SetCollectionTargetOrder(ctx context.Context, arg SetCollectionTargetOrderParams) error {
+	_, err := q.db.Exec(ctx, setCollectionTargetOrder, arg.ID, arg.CollectionID, arg.DisplayOrder)
 	return err
 }
 

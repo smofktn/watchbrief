@@ -105,7 +105,7 @@ FOR EACH ROW EXECUTE FUNCTION app.verify_target_failure();""")
     assert all(snapshot()[t] == stable[t] for t in stable if t in ('generation_jobs', 'generation_attempts', 'reports', 'report_target_results', 'report_facts', 'report_sources', 'fact_sources', 'report_source_failures'))
     # Verify actual minimum privileges, not only GRANT text.
     for statement in ('DELETE FROM app.watch_targets WHERE false', 'UPDATE app.watch_targets SET enabled=true WHERE false',
-                      'UPDATE app.watch_targets SET display_order=3 WHERE false', 'UPDATE app.watch_targets SET collection_id=id WHERE false',
+                      'UPDATE app.watch_targets SET collection_id=id WHERE false',
                       'UPDATE app.information_sources SET watch_target_id=id WHERE false', 'UPDATE app.generation_jobs SET collection_name=\'x\' WHERE false'):
         sql('BEGIN; SET LOCAL ROLE watchbrief_api; DO $verify$ BEGIN BEGIN ' + statement +
             "; RAISE EXCEPTION 'Unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $verify$; ROLLBACK;")

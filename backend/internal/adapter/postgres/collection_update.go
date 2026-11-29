@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -59,6 +60,30 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 	if state.Version != expected {
 		return empty, domain.ErrUpdateConflict
 	}
+	var currentTargets []generated.CollectionTargetOrderRow
+	if input.TargetOrder != nil {
+		currentTargets, err = q.CollectionTargetOrder(ctx, id)
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+		current := make(map[string]bool, len(currentTargets))
+		for _, target := range currentTargets {
+			current[target.ID] = true
+		}
+		seen := make(map[string]bool, len(currentTargets))
+		for _, item := range *input.TargetOrder {
+			if item.ID == nil {
+				continue
+			}
+			if !current[*item.ID] {
+				return empty, domain.ErrUpdateConflict
+			}
+			seen[*item.ID] = true
+		}
+		if len(seen) != len(current) {
+			return empty, domain.ErrUpdateConflict
+		}
+	}
 	days := pgtype.Int4{}
 	if input.InitialLookbackDays != nil {
 		days = pgtype.Int4{Int32: *input.InitialLookbackDays, Valid: true}
@@ -74,6 +99,8 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 		return empty, domain.ErrCollectionStore
 	}
 
+	newTargetIDs := map[string]string{}
+	newTargetOrderIDs := make([]string, 0, len(input.Targets))
 	for _, target := range input.Targets {
 		if target.ID != nil {
 			_, err := q.UpdateCollectionTarget(ctx, generated.UpdateCollectionTargetParams{ID: *target.ID, CollectionID: id, Name: target.Name, Instruction: target.Instruction})
@@ -88,8 +115,92 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 			if err != nil {
 				return empty, domain.ErrCollectionStore
 			}
-			if q.AppendCollectionTarget(ctx, generated.AppendCollectionTargetParams{ID: targetID, CollectionID: id, Name: target.Name, Instruction: target.Instruction}) != nil {
+			var appendErr error
+			if input.TargetOrder == nil {
+				appendErr = q.AppendCollectionTarget(ctx, generated.AppendCollectionTargetParams{ID: targetID, CollectionID: id, Name: target.Name, Instruction: target.Instruction})
+			} else {
+				appendErr = q.AppendCollectionTargetForOrder(ctx, generated.AppendCollectionTargetForOrderParams{ID: targetID, CollectionID: id, Name: target.Name, Instruction: target.Instruction})
+				if target.ClientKey == nil {
+					return empty, domain.ErrInvalidIdentifier
+				}
+				newTargetIDs[*target.ClientKey] = targetID
+				newTargetOrderIDs = append(newTargetOrderIDs, targetID)
+			}
+			if appendErr != nil {
 				return empty, domain.ErrCollectionStore
+			}
+		}
+	}
+	if input.TargetOrder != nil {
+		orderedIDs := make([]string, 0, len(*input.TargetOrder))
+		for _, item := range *input.TargetOrder {
+			if item.ID != nil {
+				orderedIDs = append(orderedIDs, *item.ID)
+			} else {
+				newID, exists := newTargetIDs[*item.ClientKey]
+				if !exists {
+					return empty, domain.ErrInvalidIdentifier
+				}
+				orderedIDs = append(orderedIDs, newID)
+			}
+		}
+		appendOnly := len(newTargetOrderIDs) > 0 && len(orderedIDs) == len(currentTargets)+len(newTargetOrderIDs)
+		if appendOnly {
+			for index, current := range currentTargets {
+				if orderedIDs[index] != current.ID {
+					appendOnly = false
+					break
+				}
+			}
+			if appendOnly {
+				for index, newID := range newTargetOrderIDs {
+					if orderedIDs[len(currentTargets)+index] != newID {
+						appendOnly = false
+						break
+					}
+				}
+			}
+		}
+		reorder := len(newTargetOrderIDs) == 0 && len(orderedIDs) == len(currentTargets)
+		if reorder {
+			for index, current := range currentTargets {
+				if orderedIDs[index] != current.ID {
+					reorder = false
+					break
+				}
+			}
+		}
+		setOrder := func(targetID string, position int32) error {
+			return q.SetCollectionTargetOrder(ctx, generated.SetCollectionTargetOrderParams{ID: targetID, CollectionID: id, DisplayOrder: position})
+		}
+		if appendOnly {
+			maxOrder := int64(-1)
+			if len(currentTargets) > 0 {
+				maxOrder = int64(currentTargets[0].DisplayOrder)
+				for _, current := range currentTargets[1:] {
+					if int64(current.DisplayOrder) > maxOrder {
+						maxOrder = int64(current.DisplayOrder)
+					}
+				}
+			}
+			if maxOrder+int64(len(newTargetOrderIDs)) <= math.MaxInt32 {
+				for index, targetID := range newTargetOrderIDs {
+					if setOrder(targetID, int32(maxOrder+int64(index)+1)) != nil {
+						return empty, domain.ErrCollectionStore
+					}
+				}
+			} else {
+				for position, targetID := range orderedIDs {
+					if setOrder(targetID, int32(position)) != nil {
+						return empty, domain.ErrCollectionStore
+					}
+				}
+			}
+		} else if !reorder {
+			for position, targetID := range orderedIDs {
+				if setOrder(targetID, int32(position)) != nil {
+					return empty, domain.ErrCollectionStore
+				}
 			}
 		}
 	}

@@ -63,7 +63,7 @@ versionはその要求が保存した版であり、最新の版を保証しな�
 
 ## WatchTarget追加・編集への拡張（Issue #78）
 
-本体と対象名・任意の補足指示を最後の保存で一括確定する方式、新規対象のONと既存対象の状態維持は合意済み。本節は上記の更新契約への追加を示す。
+本体と対象名・任意の補足指示を最後の保存で一括確定する方式、新規対象のONと既存対象の状態維持は合意済み。本節は上記の更新契約への追加を示し、並べ替えは別の#100拡張まで含まない。
 
 合意した拡張：既存PATCHへ対象変更を追加し、Collectionの版と更新要求番号を全体の保存で共有する。本体・対象・Collectionの版増加・要求記録を同じtransactionで確定する。既存の本人単位ロックと整合させ、同じ要求の再送で対象を重複作成しない。古い本体だけの要求形式とdigestを維持し、過去の成功要求の再試行も保持する。対象の省略を削除と解釈せず、情報源・有効状態・表示順を意図せず変更しない。
 
@@ -92,6 +92,44 @@ versionはその要求が保存した版であり、最新の版を保証しな�
 入力条件：対象名は空白だけを拒否し1〜200 Unicodeコードポイント、補足指示は0〜10,000文字。既存本体と同様に空白・改行を保持し、NUL・不正Unicodeは拒否する。1要求の対象変更を最大20行、PATCH本文は1MiB以下とする。これはCollectionの登録総数上限ではない。画面は一度に1行追加し、保存前の新規行だけは取り消せる。保存済み対象の削除は追加しない。
 
 初回／同一要求再送の成功は既存と同じ200、応答もid・versionを維持する。成功後は詳細GETで対象IDを含む現在値を読む。本体・対象・版増加・要求記録を同一transactionで保存し、変更行のどれかが不正なら全体を保存しない。再送は配列順を含む同じ要求本文を使い、既存の成功要求を変更しない。
+
+## WatchTarget並べ替えへの拡張（Issue #100）
+
+停止中Collectionの既存編集を拡張し、対象の追加・変更と最終表示順を同じPATCHで保存する。既存のContent-Type、UUID v4 `Idempotency-Key`、版、本文上限、認証・CSRF・成功応答を維持する。
+
+### 追加フィールド
+
+`targets` の新規行は、#100の並べ替え時に限り、既存の3項目へ `client_key` を追加できる。この値は小文字UUID v4で、同じ要求内で一意とし、Idempotency-Keyや保存後のWatchTarget IDとは別物である。既存IDの変更行にclient_keyは指定しない。target_orderなしの旧要求に新規行がある場合、従来どおり末尾へ追加する。
+
+任意の `target_order` は、現在の保存済み対象の全IDと今回の全新規行を最終表示順で並べた完全列である。保存済み行は `{ "id": "<ULID>" }`、新規行は `{ "client_key": "<UUIDv4>" }` で指す。各要素はこのどちらか一方だけを持ち、重複を許さない。target_orderを付ける場合、新しい `targets` 行は全てclient_keyを持ち、その全キーがtarget_orderに一度ずつ含まれる。編集対象の既存行は従来のtargets配列で変更するか、省略して順序だけ変更できる。
+
+```json
+{
+  "name": "架空コレクション",
+  "research_instruction": "",
+  "initial_lookback_mode": "ai",
+  "initial_lookback_days": null,
+  "version": "4",
+  "targets": [
+    {"id": null, "name": "新しい対象", "instruction": "", "client_key": "00112233-4455-4677-8899-aabbccddeeff"}
+  ],
+  "target_order": [
+    {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX"},
+    {"client_key": "00112233-4455-4677-8899-aabbccddeeff"},
+    {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAY"}
+  ]
+}
+```
+
+target_orderは現在の全保存済みIDと新規client_keyを漏れなく一度ずつ含む。配列自体の追加件数上限は設けず、従来のtargets変更行20件上限と本文1MiBを維持する。登録済み対象総数の上限を追加する意味ではない。空のtarget_orderは対象0件の場合だけ有効。
+
+### 保存と互換性
+
+既存本人単位transaction advisory lock namespace 18、Collection停止確認、全体version、`collection_update_requests`、同一要求digest/replayを再利用する。保存済み要求を照合してから現在版・対象集合を検証する。client_key/target_orderがない旧payloadの正規化JSONには新フィールドを出力せず、既存本体/targets/sources/schedule要求digestのバイト列と再送結果を維持する。order付き新要求は二つの追加値もdigestへ含める。成功応答は従来どおり `{"id":"<ULID>","version":"<decimal>"}` で、画面は詳細GETで新規IDを含む現在状態を再取得する。
+
+所有者・版・現在の対象集合を照合し、対象変更/追加・順序更新・Collection versionの1増加・result_version付き要求記録を同一transactionで確定する。target_order付きの新規行は一時的な安全値でINSERTしてから完全列を適用し、疎なdisplay_orderの整数上限に依存して追加が失敗しないようにする。target_orderなしの旧要求は従来どおり末尾へ追加する。順序の意味上の現在列とtarget_orderが同じ場合、対象のdisplay_order/updated_atを更新せず疎な値や同値値を正規化しない。順序が変わるときは0始まり連番とし、値が変わる行だけdisplay_order/updated_atを更新する。PATCHの既存契約どおり、受理された新しい保存要求ではCollection versionが一度進む。旧成功要求を後から再送しても、表示順や設定を再適用しない。
+
+構造不正・重複参照・新規keyの欠落/余剰は400 invalid_request。形式が正しいが現在の完全集合/版と合わない要求は409 update_conflict。targets内の既存IDがCollectionに属さない場合は従来どおり404 not_found。停止中でない場合は409 collection_not_stopped。失敗は本体/targets/順序/要求記録の全てをrollbackし、固定エラーで入力を保持する。新しいmigrationはAPIへ `watch_targets.display_order` のUPDATE列権限だけを付与する。target_orderは新規WatchTarget IDや状態を変更せず、ON/OFF・削除・有効化・生成は行わない。
 
 ## 情報源追加・編集への拡張（Issue #18）
 
