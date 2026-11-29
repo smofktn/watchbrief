@@ -424,6 +424,16 @@ commit済み要求の再送では新規IDを生成せず元の成功結果を返
 
 版11はテーブル・カラム・既存データを変更しない権限追加である。既存migrationは変更せず、通常起動への自動migrationを追加しない。通常DBと#21配備版への適用は含めず、別途固定版と明示操作で扱う。Downは追加権限を剥がすが、通常の切り戻しはアプリ版を戻し、旧版成功要求の再試行互換を保つ。[更新API](API仕様/patch-api-collections.md#watchtarget追加編集への拡張issue-78)と[隔離検証](../backend/README.md#本体とwatchtargetの一括保存issue-78)を参照する。
 
+## WatchTarget表示順変更（Issue #100）
+
+既存 `watch_targets` の `display_order` と `(collection_id, display_order, id)` 索引を使い、論理テーブル・列・indexは追加しない。新しいgoose版は `watchbrief_api` へ `watch_targets.display_order` の列UPDATEだけを付与する。`updated_at` は版11で付与済みの権限を使い、enabled・ID・collection_id・情報源・生成履歴・DDL/role管理への権限は増やさない。Downは新しい `display_order` 権限だけをREVOKEし、既存UPDATE権限を変更しない。
+
+API要求は既存PATCHの任意 `target_order` に、保存済み対象の `{id: ULID}` または新規行の `{client_key: UUIDv4}` を全件列挙する。新規 `targets` 行はclient_keyを持ち、そのキーとtarget_orderは任意・末尾の `omitempty` としてdigestへ含める。旧payloadではいずれも省略され、既存 `collection_update_requests` の入力digest/replayバイト列を変えない。新しい要求の検証は既存本人lock namespace 18、要求再送照合、Collection versionの順序を維持する。
+
+対象集合と順序を検証後、既存変更行を更新し新規行を追加し、最終順を同じtransactionで適用する。target_order付き新規行は一時的に安全なdisplay_orderでINSERTして完全列から最終値へ更新し、既存値の整数上限+1に依存しない。target_orderなしの旧要求は既存のMAX+1で末尾追加する。現在の `display_order,id` 順と希望ID列が同じなら同値/疎な値を正規化せず、対象順序行は更新しない。変化時は0始まり連番を用い、値が変わる対象だけ `display_order,updated_at` を更新する。既存PATCHに従ってCollection versionは受理された新規保存ごとに一度進め、順序・対象変更・要求記録のどれかで失敗した場合は全rollbackする。新規総数上限、順序一意制約、追加index、専用要求表は設けず、既存要求記録を再利用する。
+
+専用隔離DBでmigration Up/Downと許可列・拒否列、複数対象/同値/疎な順序、同一要求再送、版競合、処理途中失敗rollback、既存PATCH replayを確認する。通常DB・配備DBには適用しない。[API](API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)を参照する。
+
 ## 情報源追加・編集（Issue #18）
 
 既存information_sourcesの列/外部キー/索引を使用し、追加migrationでAPIへ必要列INSERT(id,watch_target_id,name,url,instruction)とUPDATE(name,url,instruction,updated_at)だけを付与する。DELETE・親ID/ID変更の権限は付与しない。旧migration・既存データ・過去要求は変更しない。所属検証はCollection→対象→情報源の条件を持つSQLで行う。本体・対象・情報源・全体版・更新要求は既存本人単位lockの同一transactionで確定する。通常起動/配備へのmigration自動適用は追加しない。

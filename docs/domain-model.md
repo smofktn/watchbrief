@@ -194,3 +194,11 @@ Reportは生成時に組立て済みの完成本文を保持する読み取り�
 順序変更前に成功した既存作成/更新要求のdigestとreplay記録はそのまま維持する。既存更新の同一要求再送は、通常どおり保存済み結果を返して現在の順序を戻さない。順序変更で版が進んだ後の古い版を使う新しい編集要求は競合として拒否する。
 
 表示順は一意制約を置かず、同値の場合はID昇順を保つ。0/1件では有効な保存を許し、不要なversion増加はしない。現在版を持つCollectionだけをversion対象とし、未認証・CSRF・不正ID・他User/不存在の結果で所有情報を区別しない。要求記録・画面下書きは個人情報や設定本文を複製せず、画面離脱/認証変更で下書きを消去する。[正本](product-definition.md#ホームからのcollection表示順変更issue-96)を参照する。
+
+## WatchTarget表示順変更（Issue #100）
+
+WatchTargetの順序は停止中Collectionの既存編集操作の一部であり、保存済み行と未保存の新規行を一つの最終列として扱う。保存済み行はULID、新規行は保存要求内の一時client keyで参照し、`target_order` は現在の全保存済みIDと要求内の全新規keyをそれぞれ一度だけ含む完全な列とする。新規行のkeyと完全列がない旧形式PATCHは、従来どおり新規を末尾へ追加し、過去digestを変えない。
+
+要求は既存Collection全体versionと本人transaction advisory lock namespace 18を共有する。要求記録照合後に現在Collection/対象を検証し、本体・対象編集/追加・必要な順序更新・版増加・要求digest記録を同じtransactionで確定する。既存要求のreplayは元の保存結果だけを返し、後続順序を戻さない。現在順と希望順が同じなら既存の同値/疎なdisplay_orderを維持し、順序更新・対象updated_at更新はしない。順序が変わる場合は0始まり連番を割り当て、実値が変わる行だけ更新する。
+
+Collectionの通常編集と同様に、新規PATCHが受理されれば全体versionを一度進める。順序以外の変更を伴う保存も同じ版競合で保護する。既存の版条件と集合が一致しない場合は409として全体をrollbackし、他Collectionや他Userの行を変更しない。Collection/Target/Job/Attempt/Report/snapshot以外の副作用を作らない。表示順に一意制約は設けず、ON/OFF、削除、有効化、生成を行わない。[正本](product-definition.md#停止中collectionのwatchtarget並べ替えissue-100)を参照する。
