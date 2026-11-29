@@ -22,7 +22,7 @@
 
 本体4項目とversionの5項目を必須とし、targets・sources変更配列とschedule変更オブジェクトは任意とする。本体4項目の値・文字数・Unicode・空白・NUL・日数の扱いは[作成APIの入力条件](post-api-collections.md#要求)を維持する。任意方針は空文字、AI方式の日数はnull。versionは取得済みの編集元の版で、1〜9223372036854775807の正規十進文字列（符号・先頭0なし）。JSON数値は拒否し、ブラウザの整数精度に依存させない。
 
-1MiBの本文上限、不正UTF-8・不対サロゲート・未知/重複/欠落項目・型不正・末尾の別JSONを拒否する。enabled・display_order・所有者を受け取らない。配下は後述のtargets・sources変更配列とschedule変更オブジェクトを受け付ける。
+1MiBの本文上限、不正UTF-8・不対サロゲート・未知/重複/欠落項目・型不正・末尾の別JSONを拒否する。Collection自身のenabled、所有者、display_orderは引き続き受け取らない。対象変更行の任意enabled（Issue #103）と完全target_order（Issue #100）だけを例外として受け付ける。配下はtargets・sources変更配列とschedule変更オブジェクトを受け付ける。
 
 ## 保存と成功応答
 
@@ -130,6 +130,33 @@ target_orderは現在の全保存済みIDと新規client_keyを漏れなく一�
 所有者・版・現在の対象集合を照合し、対象変更/追加・順序更新・Collection versionの1増加・result_version付き要求記録を同一transactionで確定する。target_order付きの新規行は一時的な安全値でINSERTしてから完全列を適用し、疎なdisplay_orderの整数上限に依存して追加が失敗しないようにする。target_orderなしの旧要求は従来どおり末尾へ追加する。順序の意味上の現在列とtarget_orderが同じ場合、対象のdisplay_order/updated_atを更新せず疎な値や同値値を正規化しない。順序が変わるときは0始まり連番とし、値が変わる行だけdisplay_order/updated_atを更新する。PATCHの既存契約どおり、受理された新しい保存要求ではCollection versionが一度進む。旧成功要求を後から再送しても、表示順や設定を再適用しない。
 
 構造不正・重複参照・新規keyの欠落/余剰は400 invalid_request。形式が正しいが現在の完全集合/版と合わない要求は409 update_conflict。targets内の既存IDがCollectionに属さない場合は従来どおり404 not_found。停止中でない場合は409 collection_not_stopped。失敗は本体/targets/順序/要求記録の全てをrollbackし、固定エラーで入力を保持する。新しいmigrationはAPIへ `watch_targets.display_order` のUPDATE列権限だけを付与する。target_orderは新規WatchTarget IDや状態を変更せず、ON/OFF・削除・有効化・生成は行わない。
+
+## WatchTargetの有効状態変更（Issue #103）
+
+既存の `PATCH /api/collections/{ULID}` の対象変更行へ、任意の `enabled` JSON booleanを追加する。Content-Type、UUID v4 `Idempotency-Key`、Collection version、owner lock namespace 18、認証/CSRF、200の `id`/`version` 応答、1MiB本文上限を維持する。
+
+既存対象の状態だけを変更する行も従来どおりの `id`・`name`・`instruction` を持ち、`enabled` は省略可能とする。省略時はDBの現在値を保持する。falseは必ずJSONへ出力し、null・文字列・数値等は拒否する。新規 `id:null` 行は `enabled` を指定できず、既存の保存契約に従いONで作成する。既存行の所属は現行PATCHと同じ所有者404/Collection条件で検証する。targets変更行上限20は状態変更を含む合計であり、登録総数上限ではない。
+
+```json
+{
+  "name": "架空コレクション",
+  "research_instruction": "",
+  "initial_lookback_mode": "ai",
+  "initial_lookback_days": null,
+  "version": "8",
+  "targets": [
+    {"id": "01ARZ3NDEKTSV4RRFFQ69G5FAX", "name": "架空の対象", "instruction": "", "enabled": false}
+  ]
+}
+```
+
+## 保存と互換性
+
+状態は対象名/指示、情報源、Schedule、target_order、本体と同じ既存PATCH要求に含める。省略enabledはomitemptyにより正規化JSONから省略する。既存要求構造体のフィールド順と旧targets/client_key/target_order/sources/schedule marshal形を維持し、falseは `*bool` 等の明示値で出力して0値省略を避ける。enabledなしの過去payloadは既存digestと同一key成功replayを維持し、古い成功要求は後続のON/OFFを元へ戻さない。
+
+本人lockと保存要求照合を先に行い、停止状態・全体version・ID所属/集合を検証後、本体・変更対象の内容/任意enabled・新規ON対象・情報源・Schedule・順序・版増加・要求記録を同一transactionで確定する。省略された対象/状態は変更せず、ON/OFF切替だけでは配下情報源を変更/削除しない。同じ要求で明示編集された情報源は既存の一括保存契約どおり反映する。全OFFの停止中Collectionは保存できる。有効CollectionのPATCH拒否とCollection有効化時の有効対象/Schedule条件は維持する。いずれかの失敗で全rollbackし、応答不明の再送は同key同本文とする。
+
+不正enabledの型、既存行以外への指定、重複キーなどの構造不正は `400 invalid_request`。版不一致は既存の409 `update_conflict`、所有外IDは現行どおり404、Collection稼働中は409 `collection_not_stopped`。UPDATE権限はmigration 16で `watch_targets.enabled` 列だけを追加し、Downで同列だけを戻す。他の既存編集/表示順権限は維持する。
 
 ## 情報源追加・編集への拡張（Issue #18）
 

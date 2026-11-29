@@ -1129,3 +1129,11 @@ PATCHへ任意の `target_order` を加える。全保存済み対象はULID、�
 最終ID列が現在の `display_order,id` 順と等しければ対象順序値とupdated_atは変更しない。同値・疎な既存値もそのまま維持する。実際に移動した場合のみ必要行へ0始まり連番を適用し、値が変わる行だけ更新する。既存PATCHの版契約に従いCollection versionは受理された新しい保存ごとに一度進む。順序付きの新規行は一時的な安全値でINSERTし、疎な既存値の整数上限に依存せず最終順を適用する。target_orderを持たない旧要求は既存末尾追加を維持する。display_orderの一意制約/index、登録総数上限、独立保存経路は追加しない。API権限は新しいmigrationでdisplay_order列UPDATEだけを付け、Downもその権限だけを戻す。
 
 通常DBやAWSには適用せず、使い捨てDB/架空データ/Chromiumで停止中Collectionの既存複数行+新規行の移動→一括保存→詳細/一覧/再読込を通す。認証/CSRF/所有者、順序と追加・編集の同時確定、同一要求再送・旧digest互換、競合/並行保存、途中失敗rollback、DB停止復旧、履歴とenabled不変、入力保持/認証消去を検証する。[API](API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)・[画面](画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)を参照する。
+
+## 停止中Collection内WatchTargetのON/OFF（Issue #103）
+
+既存 `/collections/{ULID}` 編集draftへ保存済み対象のenabled状態を追加し、既存の `PATCH /api/collections/{ULID}` の一括保存へ載せる。UI操作は対象行のdraftだけを変え、保存前の新規対象は引き続きON固定とする。並べ替え/対象編集後もstate・名前・情報源を対象IDに結び付け、route/auth/logoutで全draftを破棄し遅延応答を採用しない。
+
+APIは既存owner lock namespace 18、request digest/replayの先行照合、Collection停止確認/version照合、同一transactionを再利用する。対象変更JSONでenabledを任意pointerとして扱い、省略とfalseを区別する。旧target/client_key/target_order/sources/scheduleの正規化JSON順とomitemptyを変えず、旧digest・成功replayを維持する。new id:nullには状態指定を許さず、既存INSERTのON設定を維持する。列UPDATE権限はmigration16でenabledだけ追加し、Downはenabledだけ戻す。version11の対象内容列とversion15の順序列の権限、所有/停止/全体版/原子性/履歴保護を維持する。
+
+全OFFは停止Collectionで許可するが、Collectionを有効化せず、Collection有効化時の有効対象/Schedule要件は変えない。ON/OFF切替だけでは配下情報源を変更/削除しない。同じPATCHで明示的に編集された情報源は既存どおり保存し、Job/Attempt/Report/input_snapshotは不変とする。migration履歴試験は機能版14/15/16の既知のdown/up境界だけを使い、各Up/Down検証後は現在のmigration一覧から算出したlatestへ `up-to` して復元する。[正本](product-definition.md#停止中collection内watchtargetのonoff-issue-103)・[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)・[画面](画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照する。
