@@ -26,6 +26,20 @@ INSERT INTO app.watch_targets(id, collection_id, name, instruction, enabled, dis
 SELECT $1, $2, $3, $4, true, COALESCE(MAX(display_order), -1) + 1
 FROM app.watch_targets WHERE collection_id = $2;
 
+-- name: AppendCollectionTargetForOrder :exec
+INSERT INTO app.watch_targets(id, collection_id, name, instruction, enabled, display_order)
+VALUES ($1, $2, $3, $4, true, 0);
+
+-- name: CollectionTargetOrder :many
+SELECT id, display_order FROM app.watch_targets
+WHERE collection_id = $1
+ORDER BY display_order, id
+FOR UPDATE;
+
+-- name: SetCollectionTargetOrder :exec
+UPDATE app.watch_targets SET display_order = $3, updated_at = clock_timestamp()
+WHERE id = $1 AND collection_id = $2 AND display_order <> $3;
+
 -- name: CollectionSourceTarget :one
 SELECT id FROM app.watch_targets WHERE id = $1 AND collection_id = $2;
 

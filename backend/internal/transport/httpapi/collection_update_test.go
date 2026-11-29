@@ -109,6 +109,46 @@ func TestTargetChangeStrictJSON(t *testing.T) {
 	}
 }
 
+func TestTargetOrderStrictJSON(t *testing.T) {
+	const existing = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const clientKey = "00112233-4455-4677-8899-aabbccddeeff"
+	base := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"`
+	body := base + `,"targets":[{"id":null,"name":"新規","instruction":"","client_key":"` + clientKey + `"}],"target_order":[{"id":"` + existing + `"},{"client_key":"` + clientKey + `"}]}`
+	input, err := readCollectionUpdate([]byte(body))
+	if err != nil || input.TargetOrder == nil || len(*input.TargetOrder) != 2 || input.Targets[0].ClientKey == nil || *input.Targets[0].ClientKey != clientKey {
+		t.Fatal("valid target order not preserved")
+	}
+	if err := input.Validate(); err != nil {
+		t.Fatal("valid complete order rejected", err)
+	}
+	for _, value := range []string{
+		`null`, `{}`, `[null]`, `[{"id":null}]`, `[{"id":"` + existing + `","client_key":"` + clientKey + `"}]`,
+		`[{"id":"` + existing + `","extra":1}]`, `[{"id":"` + existing + `","id":"` + existing + `"}]`,
+		`[{"client_key":null}]`,
+	} {
+		if _, err := readCollectionUpdate([]byte(base + `,"target_order":` + value + `}`)); err == nil {
+			t.Fatal("accepted invalid target-order JSON", value)
+		}
+	}
+	parsedBadKey, err := readCollectionUpdate([]byte(base + `,"target_order":[{"client_key":"bad"}]}`))
+	if err != nil || parsedBadKey.Validate() == nil {
+		t.Fatal("invalid client key was accepted")
+	}
+	for _, candidate := range []string{
+		strings.Replace(body, `,"client_key":"`+clientKey+`"`, `,"extra":true,"client_key":"`+clientKey+`"`, 1),
+		strings.Replace(body, `{"client_key":"`+clientKey+`"}`, `{"client_key":"`+clientKey+`"},{"client_key":"`+clientKey+`"}`, 1),
+		strings.Replace(body, `{"client_key":"`+clientKey+`"}`, `{"client_key":"`+clientKey+`"},{"id":"`+existing+`"}`, 1),
+	} {
+		parsed, err := readCollectionUpdate([]byte(candidate))
+		if err != nil {
+			continue
+		}
+		if parsed.Validate() == nil {
+			t.Fatal("accepted duplicate or malformed complete order")
+		}
+	}
+}
+
 func TestSourceChangeStrictJSON(t *testing.T) {
 	valid := `{"id":null,"watch_target_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","name":"架空","url":"https://example.com","instruction":""}`
 	if _, err := readSourceChange([]byte(valid)); err != nil {

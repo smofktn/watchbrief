@@ -3,7 +3,7 @@ import Button from 'primevue/button'
 import SourceFields from './SourceFields.vue'
 import type { TargetDraft } from './targetForm'
 defineProps<{ targets: TargetDraft[]; disabled: boolean }>()
-const emit = defineEmits<{ add: []; remove: [index: number]; addSource: [index: number]; removeSource: [targetIndex: number, sourceIndex: number] }>()
+const emit = defineEmits<{ add: []; remove: [index: number]; move: [index: number, direction: -1 | 1]; addSource: [index: number]; removeSource: [targetIndex: number, sourceIndex: number] }>()
 </script>
 <template>
   <section aria-labelledby="targets-title">
@@ -11,8 +11,10 @@ const emit = defineEmits<{ add: []; remove: [index: number]; addSource: [index: 
     <p>新しい対象はONで保存します。コレクションは停止中のままです。</p>
     <p>1回に保存できる対象の追加・変更は20行までです。</p>
     <p v-if="targets.length === 0">ウォッチ対象はありません。</p>
-    <fieldset v-for="(target, index) in targets" :key="target.id ?? `new-${index}`" :disabled="disabled">
+    <fieldset v-for="(target, index) in targets" :key="target.id ?? target.clientKey" :disabled="disabled">
       <legend>対象 {{ index + 1 }}{{ target.id === null ? '（未保存）' : '' }}</legend>
+      <Button type="button" :label="`対象 ${index + 1}を上へ`" :disabled="disabled || index === 0" @click="emit('move', index, -1)" />
+      <Button type="button" :label="`対象 ${index + 1}を下へ`" :disabled="disabled || index === targets.length - 1" @click="emit('move', index, 1)" />
       <label :for="`target-name-${index}`">対象名（必須・200文字以内）</label>
       <input :id="`target-name-${index}`" v-model="target.name" type="text" :aria-invalid="!!target.error" :aria-describedby="target.error ? `target-error-${index}` : undefined" />
       <label :for="`target-instruction-${index}`">補足指示（任意・10,000文字以内）</label>

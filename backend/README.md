@@ -213,6 +213,12 @@ make verify-collection-update
 
 追加検証入口はルートの `make verify-collection-targets`。`make backend-deps frontend-install tools-install` で依存と既定版ツールを準備する。専用Compose project・空きポート・架空User/設定/履歴だけで新規構築、旧データの保持、APIの並列更新/再送、所有者非開示、巻き戻しと再試行、最小権限、実Chromiumを検証し、専用volumeと秘密ファイルを除去する。ChromiumはPATH・既存Playwright cache・CHROMIUM_BINから検出する。不足共有ライブラリは必要ならBROWSER_LIBRARY_PATHへ別途指定する。通常DBを起動・停止・初期化しない。検証結果はIssue/PRへ記録する。
 
+## 停止中Collection内WatchTargetの並べ替え（Issue #100）
+
+既存編集モードで保存済み/新規WatchTargetを上下移動して、本体・内容変更と一括保存する。`target_order` は全保存済みIDと新規client keyを含む完全列で、既存版・本人lock・要求digest/replayを再利用する。表示順が同じなら既存の疎/同値値・対象updated_atを変えない。goose版15はAPIへ `watch_targets.display_order` のUPDATE列権限だけを追加し、Downではこの列権限だけを戻す。
+
+検証入口はルートの `make verify-watch-target-order`。使い捨てCompose project/volumeと架空データでmigration 15 Up/Down、0/1/複数件、疎/同値/MaxInt32、新規行の途中/先頭/末尾、旧digest/replay、同key再送/版競合/rollback、20変更上限との独立、所有者/CSRF、履歴とON/OFF不変を検証し、Chromiumで実DOM順・情報源の所属・取消・保存後再読込を確認する。通常DBやAWSには接続せず、終了時に通常DB状態不変と専用環境の除去を確認する。Chromium補助ライブラリは必要な場合だけ `BROWSER_LIBRARY_PATH` へ既存ディレクトリを指定する。
+
 ### 情報源の一括保存（Issue #80）
 
 停止中Collection詳細の編集で、保存済み対象の情報源を追加・編集し、本体/対象とまとめて保存する。新規対象には保存後に情報源を追加する。URLは検証・保存・テキスト表示だけを行い、外部アクセスや正規化・重複検査・削除は行わない。契約は[更新API](../docs/API仕様/patch-api-collections.md)を参照。

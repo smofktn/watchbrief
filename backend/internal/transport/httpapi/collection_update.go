@@ -97,7 +97,7 @@ func readCollectionUpdate(body []byte) (domain.CollectionUpdate, error) {
 		}
 		fields[name] = raw
 	}
-	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 5 || len(fields) > 8) {
+	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 5 || len(fields) > 9) {
 		return input, invalid
 	}
 	if json.Unmarshal(fields["version"], &input.Version) != nil || !domain.ValidCollectionVersion(input.Version) {
@@ -147,6 +147,25 @@ func readCollectionUpdate(body []byte) (domain.CollectionUpdate, error) {
 		input.Schedule = &change
 		delete(fields, "schedule")
 	}
+	if raw, exists := fields["target_order"]; exists {
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+			return input, invalid
+		}
+		var rows []json.RawMessage
+		if json.Unmarshal(raw, &rows) != nil {
+			return input, invalid
+		}
+		order := make([]domain.TargetOrderEntry, 0, len(rows))
+		for _, row := range rows {
+			entry, err := readTargetOrderEntry(row)
+			if err != nil {
+				return input, invalid
+			}
+			order = append(order, entry)
+		}
+		input.TargetOrder = &order
+		delete(fields, "target_order")
+	}
 	raw, err := json.Marshal(fields)
 	if err != nil {
 		return input, invalid
@@ -176,8 +195,13 @@ func readTargetChange(body []byte) (domain.TargetChange, error) {
 		}
 		fields[name] = raw
 	}
-	if token, err = d.Token(); err != nil || token != json.Delim('}') || d.Decode(new(any)) != io.EOF || len(fields) != 3 {
+	if token, err = d.Token(); err != nil || token != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) != 3 && len(fields) != 4) {
 		return target, invalid
+	}
+	for name := range fields {
+		if name != "id" && name != "name" && name != "instruction" && name != "client_key" {
+			return target, invalid
+		}
 	}
 	id, exists := fields["id"]
 	if !exists || json.Unmarshal(id, &target.ID) != nil {
@@ -188,7 +212,53 @@ func readTargetChange(body []byte) (domain.TargetChange, error) {
 		return target, invalid
 	}
 	target.Name, target.Instruction = *name, *instruction
+	if raw, exists := fields["client_key"]; exists {
+		var clientKey *string
+		if json.Unmarshal(raw, &clientKey) != nil || clientKey == nil {
+			return target, invalid
+		}
+		target.ClientKey = clientKey
+	}
 	return target, nil
+}
+
+func readTargetOrderEntry(body []byte) (domain.TargetOrderEntry, error) {
+	var entry domain.TargetOrderEntry
+	invalid := errors.New("invalid target order entry JSON")
+	d := json.NewDecoder(bytes.NewReader(body))
+	token, err := d.Token()
+	if err != nil || token != json.Delim('{') {
+		return entry, invalid
+	}
+	fields := map[string]json.RawMessage{}
+	for d.More() {
+		token, err := d.Token()
+		name, ok := token.(string)
+		if _, duplicate := fields[name]; err != nil || !ok || duplicate {
+			return entry, invalid
+		}
+		var raw json.RawMessage
+		if d.Decode(&raw) != nil {
+			return entry, invalid
+		}
+		fields[name] = raw
+	}
+	if token, err = d.Token(); err != nil || token != json.Delim('}') || d.Decode(new(any)) != io.EOF || len(fields) != 1 {
+		return entry, invalid
+	}
+	if raw, exists := fields["id"]; exists {
+		if json.Unmarshal(raw, &entry.ID) != nil || entry.ID == nil {
+			return entry, invalid
+		}
+		return entry, nil
+	}
+	if raw, exists := fields["client_key"]; exists {
+		if json.Unmarshal(raw, &entry.ClientKey) != nil || entry.ClientKey == nil {
+			return entry, invalid
+		}
+		return entry, nil
+	}
+	return entry, invalid
 }
 
 func readSourceChange(body []byte) (domain.SourceChange, error) {
