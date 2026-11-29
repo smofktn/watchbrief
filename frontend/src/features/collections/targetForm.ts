@@ -3,12 +3,15 @@ import type { Collection } from './data'
 import { validateCollectionForm } from './form'
 import { sourceDrafts, type SourceDraft } from './sourceForm'
 
-export type TargetDraft = { id: string | null; name: string; instruction: string; error: string; sources: SourceDraft[] }
-export const targetDrafts = (collection: DeepReadonly<Collection>): TargetDraft[] => collection.targets.map(target => ({ id: target.id, name: target.name, instruction: target.instruction, error: '', sources: sourceDrafts(target) }))
+export type TargetDraft = { id: string | null; clientKey: string; name: string; instruction: string; error: string; sources: SourceDraft[] }
+export const targetDrafts = (collection: DeepReadonly<Collection>): TargetDraft[] => collection.targets.map(target => ({ id: target.id, clientKey: '', name: target.name, instruction: target.instruction, error: '', sources: sourceDrafts(target) }))
 export const targetChanges = (drafts: TargetDraft[], collection: DeepReadonly<Collection>) => drafts.filter(draft => {
   const previous = collection.targets.find(target => target.id === draft.id)
   return !previous || previous.name !== draft.name || previous.instruction !== draft.instruction
-}).map(({ id, name, instruction }) => ({ id, name, instruction }))
+}).map(({ id, clientKey, name, instruction }) => ({ id, ...(id === null ? { client_key: clientKey } : {}), name, instruction }))
+export const targetOrder = (drafts: TargetDraft[]) => drafts.map(draft => draft.id === null
+  ? { client_key: draft.clientKey }
+  : { id: draft.id })
 export const validateTargets = (drafts: TargetDraft[]) => {
   let valid = true
   for (const draft of drafts) {

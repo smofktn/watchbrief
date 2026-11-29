@@ -37,9 +37,10 @@ def main():
     schedules = sys.argv[1:] == ['--collection-schedules']
     sources = schedules or sys.argv[1:] == ['--collection-sources']
     targets = sources or sys.argv[1:] == ['--collection-targets']
-    updating = targets or sys.argv[1:] == ['--collection-update']
+    target_order = sys.argv[1:] == ['--watch-target-order']
+    updating = target_order or targets or sys.argv[1:] == ['--collection-update']
     creation = updating or sys.argv[1:] == ['--collection-creation']
-    if sys.argv[1:] and not (creation or markdown or pages or daily or collection_jobs or home):
+    if sys.argv[1:] and not (creation or markdown or pages or daily or collection_jobs or home or target_order):
         raise SystemExit('Unknown verification mode.')
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='watchbrief-issue17-') as directory:
@@ -86,7 +87,7 @@ def main():
             return run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-X', '-qAt', '-U', 'postgres',
                         '-d', 'watchbrief', '-v', 'ON_ERROR_STOP=1'], statement).strip()
 
-        def isolated_goose(command):
+        def isolated_goose(*command):
             secret = stage / '.local/watchbrief-migrator-password'
             password = secret.read_text().rstrip('\n')
             migration_env = dict(environment)
@@ -103,7 +104,7 @@ def main():
                     'GOOSE_DBSTRING': f'host=127.0.0.1 port={db_port} dbname=watchbrief user=watchbrief_migrator sslmode=disable connect_timeout=5',
                 })
                 result = subprocess.run([str(stage / '.local/bin/goose'), '-env=none', '-dir', str(stage / 'backend/db/goose'),
-                                         '-table', 'app.goose_db_version', '-timeout', '30s', command],
+                                         '-table', 'app.goose_db_version', '-timeout', '30s', *command],
                                         cwd=stage, env=migration_env, capture_output=True, text=True, timeout=60)
             if result.returncode:
                 raise AssertionError('Isolated Goose verification step failed.')
@@ -168,14 +169,38 @@ def main():
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','version','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','updated_at','UPDATE')") == 't'
                 isolated_goose('down')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '14'
+                isolated_goose('down')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '13'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 'f'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','version','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','updated_at','UPDATE')") == 't'
-                isolated_goose('up')
+                isolated_goose('up-to', '14')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '14'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 't'
-                print('Collection order migration Up/Down: dedicated display_order grant removed/restored; existing version/updated_at grants retained: passed', flush=True)
+                isolated_goose('up')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
+                print('Collection order migration 14 Up/Down: dedicated display_order grant removed/restored; existing version/updated_at grants retained; schema restored through latest version: passed', flush=True)
+            if target_order:
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','name','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','instruction','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','updated_at','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','display_order','UPDATE')") == 't'
+                isolated_goose('down')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '14'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','display_order','UPDATE')") == 'f'
+                for column in ('name', 'instruction', 'updated_at'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','" + column + "','UPDATE')") == 't'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET name=name, instruction=instruction, updated_at=updated_at WHERE false; ROLLBACK;")
+                denial = subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-X', '-qAt', '-U', 'postgres', '-d', 'watchbrief', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate'],
+                                        input='BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET display_order=display_order WHERE false; ROLLBACK;', text=True, capture_output=True, cwd=stage, env=environment)
+                assert denial.returncode != 0 and '42501' in denial.stderr
+                isolated_goose('up')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','display_order','UPDATE')") == 't'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET display_order=display_order WHERE false; ROLLBACK;")
+                print('WatchTarget order migration 15 Up/Down: existing name/instruction/updated_at UPDATE retained; display_order only removed/restored and exercised: passed', flush=True)
             # Extend the normal constraint suite with DDL and role-management denials.
             for role in ('watchbrief_api', 'watchbrief_user_creator', 'watchbrief_password_resetter', 'watchbrief_migrator'):
                 statements = ['CREATE ROLE forbidden_verification;']
@@ -308,6 +333,14 @@ def main():
                     runpy.run_path(str(stage / 'scripts/verify-collection-creation.py'))['verify'](request, sql, token, other_token)
                 if updating:
                     runpy.run_path(str(stage / 'scripts/verify-collection-update.py'))['verify'](request, sql, token, other_token, ids[logins[0]]['collection'])
+                target_order_checks = None
+                if target_order:
+                    target_order_checks = runpy.run_path(str(stage / 'scripts/verify-watch-target-order.py'))['verify'](request, sql, token, other_token, logins[0])
+                    target_collection = target_order_checks['collection_id']
+                    target_snapshot = sql("SELECT coalesce(json_agg(to_jsonb(t) ORDER BY t.id)::text,'[]') FROM app.watch_targets t WHERE collection_id='" + target_collection + "'")
+                    runpy.run_path(str(stage / 'scripts/verify-collection-order-replay.py'))['verify'](request, sql, token, logins[0])
+                    assert sql("SELECT coalesce(json_agg(to_jsonb(t) ORDER BY t.id)::text,'[]') FROM app.watch_targets t WHERE collection_id='" + target_collection + "'") == target_snapshot
+                    print('Existing Collection order request replay left WatchTarget order unchanged: passed', flush=True)
                 if targets:
                     runpy.run_path(str(stage / 'scripts/verify-collection-targets.py'))['verify'](request, sql, token, other_token, ids[logins[0]]['collection'])
                 if sources:
@@ -381,7 +414,7 @@ def main():
                 # Browser receives private generated fixtures through a mode-600 file.
                 fixture = stage / '.local/browser.json'
                 fixture.write_text(json.dumps(dict(login_id=logins[0], password=passwords[2], ids=ids[logins[0]],
-                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_sources=sources, verify_schedules=schedules, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
+                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_sources=sources, verify_schedules=schedules, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
                 print(run([node_binary, str(ROOT / 'scripts/verify-issue17-browser.mjs'), str(fixture)], timeout=420 if updating else 300), end='', flush=True)
                 tokens.extend(json.loads(fixture.read_text())['browser_tokens'])
                 if daily:

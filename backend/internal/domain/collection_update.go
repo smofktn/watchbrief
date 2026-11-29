@@ -12,10 +12,11 @@ var ErrCollectionNotStopped = errors.New("collection must be stopped")
 
 type CollectionUpdate struct {
 	NewCollection
-	Version  string          `json:"version"`
-	Targets  []TargetChange  `json:"targets,omitempty"`
-	Sources  []SourceChange  `json:"sources,omitempty"`
-	Schedule *ScheduleChange `json:"schedule,omitempty"`
+	Version     string              `json:"version"`
+	Targets     []TargetChange      `json:"targets,omitempty"`
+	Sources     []SourceChange      `json:"sources,omitempty"`
+	Schedule    *ScheduleChange     `json:"schedule,omitempty"`
+	TargetOrder *[]TargetOrderEntry `json:"target_order,omitempty"`
 }
 
 // Decimal strings avoid loss of bigint precision in browser JSON.
@@ -36,6 +37,11 @@ func (input CollectionUpdate) Validate() error {
 	}
 	seen := map[string]bool{}
 	for i, target := range input.Targets {
+		if target.ClientKey != nil {
+			if target.ID != nil || !ValidCreationKey(*target.ClientKey) {
+				return ErrInvalidIdentifier
+			}
+		}
 		if target.ID != nil {
 			if !ValidIdentifier(*target.ID) || seen[*target.ID] {
 				return ErrInvalidIdentifier
@@ -46,6 +52,43 @@ func (input CollectionUpdate) Validate() error {
 		text := NewCollection{Name: target.Name, ResearchInstruction: target.Instruction, InitialLookbackMode: "ai"}
 		if err := text.Validate(); err != nil {
 			return &CollectionInputError{Fields: map[string]string{fmt.Sprintf("targets.%d", i): "対象名は1〜200文字、補足指示は10,000文字以内で入力してください。"}}
+		}
+	}
+	if input.TargetOrder == nil {
+		for _, target := range input.Targets {
+			if target.ClientKey != nil {
+				return ErrInvalidIdentifier
+			}
+		}
+	} else {
+		newKeys := map[string]bool{}
+		for _, target := range input.Targets {
+			if target.ID == nil {
+				if target.ClientKey == nil || newKeys[*target.ClientKey] {
+					return ErrInvalidIdentifier
+				}
+				newKeys[*target.ClientKey] = true
+			}
+		}
+		orderIDs, orderKeys := map[string]bool{}, map[string]bool{}
+		for _, item := range *input.TargetOrder {
+			if (item.ID == nil) == (item.ClientKey == nil) {
+				return ErrInvalidIdentifier
+			}
+			if item.ID != nil {
+				if !ValidIdentifier(*item.ID) || orderIDs[*item.ID] {
+					return ErrInvalidIdentifier
+				}
+				orderIDs[*item.ID] = true
+			} else {
+				if !ValidCreationKey(*item.ClientKey) || orderKeys[*item.ClientKey] || !newKeys[*item.ClientKey] {
+					return ErrInvalidIdentifier
+				}
+				orderKeys[*item.ClientKey] = true
+			}
+		}
+		if len(orderKeys) != len(newKeys) {
+			return ErrInvalidIdentifier
 		}
 	}
 	if len(input.Sources) > 20 {
@@ -88,4 +131,10 @@ type TargetChange struct {
 	ID          *string `json:"id"`
 	Name        string  `json:"name"`
 	Instruction string  `json:"instruction"`
+	ClientKey   *string `json:"client_key,omitempty"`
+}
+
+type TargetOrderEntry struct {
+	ID        *string `json:"id,omitempty"`
+	ClientKey *string `json:"client_key,omitempty"`
 }

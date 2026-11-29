@@ -8,7 +8,7 @@ import type { Collection } from './data'
 import { useCollectionEditing } from './useCollectionEditing'
 const props = defineProps<{ collection: DeepReadonly<Collection> }>()
 const emit = defineEmits<{ saved: []; cancel: [] }>()
-const { hasSchedule, targets, addTarget, removeTarget, addSource, removeSource, form, fields, busy, uncertain, conflict, terminal, latest, message, submit, checkLatest, restart } = useCollectionEditing(props.collection, () => emit('saved'))
+const { hasSchedule, targets, addTarget, moveTarget, removeTarget, addSource, removeSource, form, fields, busy, uncertain, conflict, terminal, latest, message, submit, checkLatest, restart } = useCollectionEditing(props.collection, () => emit('saved'))
 </script>
 <template>
   <section aria-labelledby="edit-title">
@@ -16,7 +16,7 @@ const { hasSchedule, targets, addTarget, removeTarget, addSource, removeSource, 
     <p>名前・調査方針・初回の更新確認期間と、ウォッチ対象・情報源・生成スケジュールの追加・変更をまとめて保存します。</p>
     <form novalidate :aria-busy="busy" @submit.prevent="submit">
       <CollectionFields :form="form" :fields="fields" :disabled="busy || uncertain || conflict || terminal" />
-      <TargetFields :targets="targets" :disabled="busy || uncertain || conflict || terminal" @add="addTarget" @remove="removeTarget" @add-source="addSource" @remove-source="removeSource" />
+      <TargetFields :targets="targets" :disabled="busy || uncertain || conflict || terminal" @add="addTarget" @remove="removeTarget" @move="moveTarget" @add-source="addSource" @remove-source="removeSource" />
       <ScheduleFields :form="form" :fields="fields" :disabled="busy || uncertain || conflict || terminal" :existing="hasSchedule" />
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-if="busy" role="status">結果を確認しています。</p>

@@ -111,6 +111,53 @@ func TestUpdateTargetValidationAndLegacyDigest(t *testing.T) {
 	}
 }
 
+func TestTargetOrderDigestAndShapeValidation(t *testing.T) {
+	existingA, existingB := "01ARZ3NDEKTSV4RRFFQ69G5FAV", "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	clientKey := "00112233-4455-4677-8899-aabbccddeeff"
+	const collectionID = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	const requestKey = "10112233-4455-4677-8899-aabbccddeeff"
+	base := domain.CollectionUpdate{NewCollection: domain.NewCollection{Name: "架空", InitialLookbackMode: "ai"}, Version: "1"}
+	store := &updateStoreStub{}
+	uc := UpdateCollection{Store: store}
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, base); err != nil {
+		t.Fatal(err)
+	}
+	legacyDigest := store.digest
+	ordered := base
+	ordered.Targets = []domain.TargetChange{{Name: "新規", Instruction: "", ClientKey: &clientKey}}
+	order := []domain.TargetOrderEntry{{ID: &existingA}, {ClientKey: &clientKey}, {ID: &existingB}}
+	ordered.TargetOrder = &order
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, ordered); err != nil {
+		t.Fatal(err)
+	}
+	if store.digest == legacyDigest {
+		t.Fatal("target order is not bound to the request digest")
+	}
+
+	invalid := ordered
+	missingKey := []domain.TargetOrderEntry{{ID: &existingA}, {ID: &existingB}}
+	invalid.TargetOrder = &missingKey
+	if err := invalid.Validate(); err == nil {
+		t.Fatal("new row without an ordered client key was accepted")
+	}
+	invalid = ordered
+	duplicateKey := []domain.TargetOrderEntry{{ID: &existingA}, {ClientKey: &clientKey}, {ClientKey: &clientKey}}
+	invalid.TargetOrder = &duplicateKey
+	if err := invalid.Validate(); err == nil {
+		t.Fatal("duplicate client key in order was accepted")
+	}
+	invalid = ordered
+	invalid.Targets = []domain.TargetChange{{ID: &existingA, Name: "更新", Instruction: "", ClientKey: &clientKey}}
+	if err := invalid.Validate(); err == nil {
+		t.Fatal("existing row with client key was accepted")
+	}
+	invalid = base
+	invalid.Targets = []domain.TargetChange{{Name: "新規", Instruction: "", ClientKey: &clientKey}}
+	if err := invalid.Validate(); err == nil {
+		t.Fatal("client key without complete target order was accepted")
+	}
+}
+
 func TestSourceDigestBindingAndTargetCompatibility(t *testing.T) {
 	id := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const key = "00112233-4455-4677-8899-aabbccddeeff"
