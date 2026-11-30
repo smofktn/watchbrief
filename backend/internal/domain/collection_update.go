@@ -42,6 +42,9 @@ func (input CollectionUpdate) Validate() error {
 				return ErrInvalidIdentifier
 			}
 		}
+		if target.Enabled != nil && target.ID == nil {
+			return ErrInvalidIdentifier
+		}
 		if target.ID != nil {
 			if !ValidIdentifier(*target.ID) || seen[*target.ID] {
 				return ErrInvalidIdentifier
@@ -132,6 +135,7 @@ type TargetChange struct {
 	Name        string  `json:"name"`
 	Instruction string  `json:"instruction"`
 	ClientKey   *string `json:"client_key,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
 }
 
 type TargetOrderEntry struct {

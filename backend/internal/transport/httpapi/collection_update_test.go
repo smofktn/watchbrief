@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/smofktn/watchbrief/backend/internal/domain"
+	"github.com/smofktn/watchbrief/backend/internal/usecase"
 )
 
 type updateResult struct {
@@ -27,6 +28,29 @@ func (s *updateResult) Update(_ context.Context, _ [32]byte, id, key string, inp
 	s.id = id
 	s.key = key
 	return domain.CollectionUpdateResult{ID: id, Version: "2"}, s.err
+}
+
+type enabledBoundaryStore struct {
+	calls int
+	input domain.CollectionUpdate
+}
+
+func (s *enabledBoundaryStore) UserIDBySessionHash(context.Context, [32]byte) (string, error) {
+	return "fictional-owner", nil
+}
+func (s *enabledBoundaryStore) UpdateOwnedCollection(_ context.Context, _, id, _ string, _ [32]byte, input domain.CollectionUpdate) (domain.CollectionUpdateResult, error) {
+	s.calls++
+	s.input = input
+	return domain.CollectionUpdateResult{ID: id, Version: "2"}, nil
+}
+
+type enabledBoundaryService struct {
+	collectionResult
+	update usecase.UpdateCollection
+}
+
+func (s *enabledBoundaryService) Update(ctx context.Context, digest [32]byte, id, key string, input domain.CollectionUpdate) (domain.CollectionUpdateResult, error) {
+	return s.update.Update(ctx, digest, id, key, input)
 }
 func TestCollectionUpdateBoundary(t *testing.T) {
 	const body = `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"}`
@@ -93,7 +117,7 @@ func TestCollectionUpdateBoundary(t *testing.T) {
 
 func TestTargetChangeStrictJSON(t *testing.T) {
 	base := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"`
-	for _, value := range []string{`null`, `{}`, `[null]`, `[{"id":null,"name":"x"}]`, `[{"id":null,"name":"x","instruction":null}]`, `[{"id":null,"name":"x","instruction":"","enabled":true}]`, `[{"id":null,"name":"x","name":"y","instruction":""}]`, `[{"name":"x","instruction":"","extra":null}]`, `[{"id":1,"name":"x","instruction":""}]`, `[{"id":null,"name":"\ud800","instruction":""}]`} {
+	for _, value := range []string{`null`, `{}`, `[null]`, `[{"id":null,"name":"x"}]`, `[{"id":null,"name":"x","instruction":null}]`, `[{"id":null,"name":"x","name":"y","instruction":""}]`, `[{"name":"x","instruction":"","extra":null}]`, `[{"id":1,"name":"x","instruction":""}]`, `[{"id":null,"name":"\ud800","instruction":""}]`} {
 		if _, err := readCollectionUpdate([]byte(base + `,"targets":` + value + `}`)); err == nil {
 			t.Fatal("accepted invalid target shape")
 		}
@@ -108,6 +132,54 @@ func TestTargetChangeStrictJSON(t *testing.T) {
 		t.Fatal("valid JSON above old limit rejected by parser")
 	}
 }
+
+func TestWatchTargetEnabledJSONBoundary(t *testing.T) {
+	const id = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const key = "00112233-4455-4677-8899-aabbccddeeff"
+	const origin = "http://127.0.0.1:5173"
+	const base = `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","targets":[`
+	const suffix = `]}`
+	cookie := SessionCookieName + "=" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	for _, tc := range []struct {
+		name, row     string
+		status, calls int
+		wantEnabled   *bool
+	}{
+		{name: "existing false", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":false}`, status: 200, calls: 1, wantEnabled: boolPointer(false)},
+		{name: "existing true", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":true}`, status: 200, calls: 1, wantEnabled: boolPointer(true)},
+		{name: "new false", row: `{"id":null,"name":"対象","instruction":"","enabled":false}`, status: 400},
+		{name: "new true", row: `{"id":null,"name":"対象","instruction":"","enabled":true}`, status: 400},
+		{name: "null", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":null}`, status: 400},
+		{name: "string", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":"false"}`, status: 400},
+		{name: "number", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":0}`, status: 400},
+		{name: "duplicate", row: `{"id":"` + id + `","name":"対象","instruction":"","enabled":false,"enabled":true}`, status: 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := base + tc.row + suffix
+			store := &enabledBoundaryStore{}
+			service := &enabledBoundaryService{update: usecase.UpdateCollection{Store: store}}
+			h, err := NewHandler(origin, &loginResult{}, &currentResult{}, &logoutResult{}, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), service)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest("PATCH", "/api/collections/"+id, strings.NewReader(input))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Origin", origin)
+			r.Header.Set("Cookie", cookie)
+			r.Header.Set("Idempotency-Key", key)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tc.status || store.calls != tc.calls {
+				t.Fatalf("status/calls = %d/%d", w.Code, store.calls)
+			}
+			if tc.wantEnabled != nil && (store.input.Targets[0].Enabled == nil || *store.input.Targets[0].Enabled != *tc.wantEnabled) {
+				t.Fatal("explicit enabled value was not preserved")
+			}
+		})
+	}
+}
+
+func boolPointer(value bool) *bool { return &value }
 
 func TestTargetOrderStrictJSON(t *testing.T) {
 	const existing = "01ARZ3NDEKTSV4RRFFQ69G5FAV"

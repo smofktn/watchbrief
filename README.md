@@ -24,7 +24,7 @@ MVPでは、次の使い方を想定しています。
 
 ## 現在できること
 
-ローカルで、管理CLIによる架空User作成・パスワード再設定、ログイン・本人情報表示、自分のCollection設定と保存済みReportの取得、ログアウトまでつながっています。保護URLはログイン後に安全な戻り先へ復帰します。既存設定とReportの取得に加え、停止中Collection本体の新規保存と同じ要求の再試行に対応します。停止中Collection本体・WatchTargetの追加/編集/並べ替え、情報源・Schedule追加/編集を同じ画面で一括保存できます。有効化・削除等は後続範囲で、Report本文は安全なMarkdown表示に対応します。
+ローカルで、管理CLIによる架空User作成・パスワード再設定、ログイン・本人情報表示、自分のCollection設定と保存済みReportの取得、ログアウトまでつながっています。保護URLはログイン後に安全な戻り先へ復帰します。既存設定とReportの取得に加え、停止中Collection本体の新規保存と同じ要求の再試行に対応します。停止中Collection本体・WatchTargetの追加/編集/並べ替え/ON-OFF、情報源・Schedule追加/編集を同じ画面で一括保存できます。Collection有効化・削除等は後続範囲で、Report本文は安全なMarkdown表示に対応します。
 
 最初は[新規環境の起動・確認手順](docs/verification-issue-17.md)に従ってください。`make verify-issue17` は通常DBを止めず、専用の使い捨てDBで新規構築・実DB障害と復旧・ブラウザ操作を検証します。
 
@@ -156,3 +156,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## WatchTarget表示順（Issue #100）
 
 停止中Collection詳細の編集で保存済み行と新規行を上下移動し、Collection本体や対象内容と一緒に一括保存します。同じ順序の疎/同値値と既存要求のdigest/replayを維持し、有効化・削除・生成は行いません。隔離検証入口は `make verify-watch-target-order` です。[編集画面](docs/画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)と[更新API](docs/API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)を参照してください。
+
+## WatchTargetのON/OFF（Issue #103）
+
+停止中Collectionの既存編集で保存済みWatchTargetのON/OFFを切り替え、本体・対象・情報源など既存の変更と一括保存します。新規行は従来どおりONで、Collection自体の有効化や生成は行いません。ON/OFFだけでは情報源を変更せず、同時に明示編集した情報源は既存契約どおり保存します。隔離検証入口は `make verify-watch-target-toggle` です。[編集画面](docs/画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)と[更新API](docs/API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)を参照してください。

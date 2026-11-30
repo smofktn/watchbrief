@@ -186,7 +186,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       message.value = '新しい対象を準備できません。詳細へ戻って再度お試しください。'
       return
     }
-    targets.push({ id: null, clientKey, name: '', instruction: '', error: '', sources: [] })
+    targets.push({ id: null, clientKey, name: '', instruction: '', enabled: true, error: '', sources: [] })
     await nextTick()
     document.getElementById(`target-name-${targets.length - 1}`)?.focus()
   }
@@ -197,6 +197,10 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     const [target] = targets.splice(index, 1)
     targets.splice(next, 0, target)
     await nextTick()
+  }
+  const toggleTarget = (index: number) => {
+    if (busy.value || uncertain.value || conflict.value || terminal.value || targets[index]?.id === null || !targets[index]) { return }
+    targets[index].enabled = !targets[index].enabled
   }
   const removeTarget = async (index: number) => {
     if (busy.value || uncertain.value || conflict.value || terminal.value || targets[index]?.id !== null) { return }
@@ -223,5 +227,5 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(`sources-title-${targetIndex}`)?.focus()
   }
-  return { hasSchedule, targets, addSource, removeSource, addTarget, moveTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
+  return { hasSchedule, targets, addSource, removeSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
 }
