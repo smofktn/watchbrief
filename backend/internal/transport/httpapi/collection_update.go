@@ -195,11 +195,11 @@ func readTargetChange(body []byte) (domain.TargetChange, error) {
 		}
 		fields[name] = raw
 	}
-	if token, err = d.Token(); err != nil || token != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) != 3 && len(fields) != 4) {
+	if token, err = d.Token(); err != nil || token != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 3 || len(fields) > 5) {
 		return target, invalid
 	}
 	for name := range fields {
-		if name != "id" && name != "name" && name != "instruction" && name != "client_key" {
+		if name != "id" && name != "name" && name != "instruction" && name != "client_key" && name != "enabled" {
 			return target, invalid
 		}
 	}
@@ -218,6 +218,14 @@ func readTargetChange(body []byte) (domain.TargetChange, error) {
 			return target, invalid
 		}
 		target.ClientKey = clientKey
+	}
+	if raw, exists := fields["enabled"]; exists {
+		value := bytes.TrimSpace(raw)
+		if !bytes.Equal(value, []byte("true")) && !bytes.Equal(value, []byte("false")) {
+			return target, invalid
+		}
+		enabled := bytes.Equal(value, []byte("true"))
+		target.Enabled = &enabled
 	}
 	return target, nil
 }

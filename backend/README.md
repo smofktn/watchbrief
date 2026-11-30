@@ -219,6 +219,12 @@ make verify-collection-update
 
 検証入口はルートの `make verify-watch-target-order`。使い捨てCompose project/volumeと架空データでmigration 15 Up/Down、0/1/複数件、疎/同値/MaxInt32、新規行の途中/先頭/末尾、旧digest/replay、同key再送/版競合/rollback、20変更上限との独立、所有者/CSRF、履歴とON/OFF不変を検証し、Chromiumで実DOM順・情報源の所属・取消・保存後再読込を確認する。通常DBやAWSには接続せず、終了時に通常DB状態不変と専用環境の除去を確認する。Chromium補助ライブラリは必要な場合だけ `BROWSER_LIBRARY_PATH` へ既存ディレクトリを指定する。
 
+## 停止中Collection内WatchTargetのON/OFF（Issue #103）
+
+既存PATCHの対象変更へ任意の`enabled`を追加し、省略時の状態保持と新規対象のON初期値を維持する。状態差分は対象・本体・既存配下編集と同じ一括保存に含め、migration 16は`watch_targets.enabled`のUPDATE列権限だけを追加する。Downでは同列だけを戻し、migration 11/15の既存列権限を維持する。
+
+ルートの `make verify-watch-target-toggle` は隔離Compose project/volume・架空データでmigration 15/16のDown/Upと権限、旧要求digest/replay、0/1/全OFF/混在状態、同key再送/並行競合/rollback、所有者/CSRF/入力拒否、履歴不変を確認する。ChromiumでON→OFF保存→再読込→ON、取消、OFF対象を含む順序/情報源対応、応答喪失時の同一payload/key再送、競合下書きと401/logout消去、既存並べ替え回帰を実行する。通常DB/AWSには接続せず、終了時に通常DB状態不変と使い捨て環境の除去を確認する。
+
 ### 情報源の一括保存（Issue #80）
 
 停止中Collection詳細の編集で、保存済み対象の情報源を追加・編集し、本体/対象とまとめて保存する。新規対象には保存後に情報源を追加する。URLは検証・保存・テキスト表示だけを行い、外部アクセスや正規化・重複検査・削除は行わない。契約は[更新API](../docs/API仕様/patch-api-collections.md)を参照。

@@ -135,7 +135,7 @@ COMMIT;""")
     assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 't'
     for statement in ['UPDATE app.collections SET enabled=true WHERE false',
                       "UPDATE app.collections SET user_id='00000000000000000000000000' WHERE false", 'DELETE FROM app.collections WHERE false',
-                      'UPDATE app.watch_targets SET enabled=true WHERE false', 'DELETE FROM app.collection_update_requests WHERE false',
+                      'DELETE FROM app.collection_update_requests WHERE false',
                       'UPDATE app.collection_update_requests SET result_version=99 WHERE false',
                       'UPDATE app.collection_creation_requests SET input_digest=NULL WHERE false']:
         sql('BEGIN; SET LOCAL ROLE watchbrief_api; DO $verify$ BEGIN BEGIN ' + statement +

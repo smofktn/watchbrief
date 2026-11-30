@@ -1,7 +1,7 @@
 // Real Chromium flow against the runner's private disposable DB and fictional account.
 import assert from 'node:assert/strict'
 
-export const verifyWatchTargetOrder = async ({ checkpoint, evaluate, waitFor, navigate, click, submit, fixture, token }) => {
+export const verifyWatchTargetOrder = async ({ checkpoint, evaluate, waitFor, navigate, reload, click, submit, fixture, token }) => {
   checkpoint('login')
   await navigate('/collections')
   await waitFor("document.querySelector('#password')!==null")
@@ -25,6 +25,49 @@ export const verifyWatchTargetOrder = async ({ checkpoint, evaluate, waitFor, na
     return {id, targetA:c.targets.find(t=>t.name==='保存済みA').id, targetB:targetB.id};
   })()`)
   const path = '/collections/' + fixtureData.id
+  if (fixture.verify_target_toggle) {
+    checkpoint('toggle-roundtrip')
+    const savedStatus = async (name, enabled) => evaluate(`(async()=>{const c=await(await fetch('/api/collections/${fixtureData.id}')).json();return c.targets.find(t=>t.name===${JSON.stringify(name)})?.enabled===${enabled}})()`)
+    const draftStatus = (index, enabled) => `document.querySelectorAll('section[aria-labelledby="targets-title"] > fieldset')[${index}]?.textContent.includes(${JSON.stringify('保存する状態：' + (enabled ? 'ON' : 'OFF'))})`
+    await navigate(path)
+    await waitFor("[...document.querySelectorAll('button')].some(b=>b.textContent==='編集')")
+    await click('編集')
+    await waitFor(draftStatus(0, true))
+    await click('対象 1をOFFにする')
+    await waitFor(draftStatus(0, false))
+    await click('保存')
+    await waitFor("document.querySelector('#edit-title')===null && document.querySelector('.collection-settings')?.textContent.includes('保存済みA（OFF）')")
+    assert(await savedStatus('保存済みA', false))
+    await reload()
+    await waitFor("document.querySelector('.collection-settings')?.textContent.includes('保存済みA（OFF）')")
+    await click('編集')
+    await waitFor(draftStatus(0, false))
+    await click('対象 1をONにする')
+    await waitFor(draftStatus(0, true))
+    await click('保存')
+    await waitFor("document.querySelector('#edit-title')===null && document.querySelector('.collection-settings')?.textContent.includes('保存済みA（ON）')")
+    assert(await savedStatus('保存済みA', true))
+    await reload()
+    await waitFor("document.querySelector('.collection-settings')?.textContent.includes('保存済みA（ON）')")
+
+    // Cancel discards an unsaved status change, then persist B as OFF so
+    // reordering below can prove its source and status stay with the same ID.
+    await click('編集')
+    await waitFor(draftStatus(0, true))
+    await click('対象 1をOFFにする')
+    await click('詳細へ戻る')
+    await waitFor("document.querySelector('#edit-title')===null && document.querySelector('.collection-settings')?.textContent.includes('保存済みA（ON）')")
+    assert(await savedStatus('保存済みA', true))
+    await click('編集')
+    await waitFor(draftStatus(1, true))
+    await click('対象 2をOFFにする')
+    await waitFor(draftStatus(1, false))
+    await click('保存')
+    await waitFor("document.querySelector('#edit-title')===null && document.querySelector('.collection-settings')?.textContent.includes('保存済みB（OFF）')")
+    assert(await savedStatus('保存済みB', false))
+    await reload()
+    await waitFor("document.querySelector('.collection-settings')?.textContent.includes('保存済みB（OFF）')")
+  }
   const rows = ` [...document.querySelectorAll('section[aria-labelledby="targets-title"]>fieldset')].map(f=>f.querySelector('input[id^="target-name-"]').value)`
   const set = async (id, value) => evaluate(`{const e=document.getElementById(${JSON.stringify(id)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));}`)
   const rowNames = async () => evaluate(rows)
@@ -40,6 +83,10 @@ export const verifyWatchTargetOrder = async ({ checkpoint, evaluate, waitFor, na
   await set('target-name-2', '新規の途中行')
   await click('対象 3を上へ')
   assert.deepEqual(await rowNames(), ['保存済みB', '新規の途中行', '保存済みA'])
+  if (fixture.verify_target_toggle) {
+    await click('対象 3をOFFにする')
+    await waitFor("document.querySelectorAll('section[aria-labelledby=\"targets-title\"] > fieldset')[2]?.textContent.includes('保存する状態：OFF')")
+  }
   const sourceInputID = await evaluate("document.querySelector('input[id^=\\\"source-name-\\\"]')?.id")
   assert(sourceInputID)
   await set(sourceInputID, '編集済みB情報源')
@@ -56,12 +103,19 @@ export const verifyWatchTargetOrder = async ({ checkpoint, evaluate, waitFor, na
   assert.equal(calls[0].key, calls[1].key)
   const payload = JSON.parse(calls[0].body)
   assert.deepEqual(payload.target_order, [{id:fixtureData.targetB},{client_key:payload.targets.find(t=>t.id===null).client_key},{id:fixtureData.targetA}])
-  assert.equal(payload.targets.length, 1)
+  assert.equal(payload.targets.length, fixture.verify_target_toggle ? 2 : 1)
+  if (fixture.verify_target_toggle) {
+    const switchedTarget = payload.targets.find(target => target.id === fixtureData.targetA)
+    assert.equal(switchedTarget?.enabled, false, 'Lost-response request did not include the enabled change')
+    assert(!('enabled' in payload.targets.find(target => target.id === null)), 'New targets must keep the default ON state')
+  }
   assert.deepEqual(payload.sources.map(source => source.watch_target_id), [fixtureData.targetB])
-  assert(await evaluate(`(async()=>{const c=await(await fetch('/api${path}')).json();return !c.enabled&&c.targets.map(t=>t.name).join('|')==='保存済みB|新規の途中行|保存済みA'&&c.targets.find(t=>t.id===${JSON.stringify(fixtureData.targetB)}).sources[0].name==='編集済みB情報源'})()`))
+  assert(await evaluate(`(async()=>{const c=await(await fetch('/api${path}')).json();const b=c.targets.find(t=>t.id===${JSON.stringify(fixtureData.targetB)});const a=c.targets.find(t=>t.id===${JSON.stringify(fixtureData.targetA)});return !c.enabled&&c.targets.map(t=>t.name).join('|')==='保存済みB|新規の途中行|保存済みA'&&b.enabled===${fixture.verify_target_toggle ? 'false' : 'true'}&&a.enabled===${fixture.verify_target_toggle ? 'false' : 'true'}&&b.sources[0].name==='編集済みB情報源'})()`))
   await navigate(path)
   await waitFor("document.querySelector('main').textContent.includes('編集済みB情報源')")
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.collection-settings article section h4')].map(e=>e.textContent)`), ['保存済みB（ON）','新規の途中行（ON）','保存済みA（ON）'])
+  const expectedTargetBLabel = `保存済みB（${fixture.verify_target_toggle ? 'OFF' : 'ON'}）`
+  const expectedTargetALabel = `保存済みA（${fixture.verify_target_toggle ? 'OFF' : 'ON'}）`
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.collection-settings article section h4')].map(e=>e.textContent)`), [expectedTargetBLabel,'新規の途中行（ON）',expectedTargetALabel])
   await navigate('/collections')
   await waitFor(`document.querySelector('main').textContent.includes('Target順序Chromium確認')`)
   await navigate(path)

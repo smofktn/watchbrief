@@ -308,6 +308,33 @@ func (q *Queries) UpdateCollectionTarget(ctx context.Context, arg UpdateCollecti
 	return id, err
 }
 
+const updateCollectionTargetWithEnabled = `-- name: UpdateCollectionTargetWithEnabled :one
+UPDATE app.watch_targets SET name = $3, instruction = $4, enabled = $5, updated_at = clock_timestamp()
+WHERE id = $1 AND collection_id = $2
+RETURNING id
+`
+
+type UpdateCollectionTargetWithEnabledParams struct {
+	ID           string
+	CollectionID string
+	Name         string
+	Instruction  string
+	Enabled      bool
+}
+
+func (q *Queries) UpdateCollectionTargetWithEnabled(ctx context.Context, arg UpdateCollectionTargetWithEnabledParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateCollectionTargetWithEnabled,
+		arg.ID,
+		arg.CollectionID,
+		arg.Name,
+		arg.Instruction,
+		arg.Enabled,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updateOwnedCollection = `-- name: UpdateOwnedCollection :one
 UPDATE app.collections SET name = $3, research_instruction = $4,
     initial_lookback_mode = $5, initial_lookback_days = $6,

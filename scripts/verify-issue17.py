@@ -37,7 +37,8 @@ def main():
     schedules = sys.argv[1:] == ['--collection-schedules']
     sources = schedules or sys.argv[1:] == ['--collection-sources']
     targets = sources or sys.argv[1:] == ['--collection-targets']
-    target_order = sys.argv[1:] == ['--watch-target-order']
+    target_toggle = sys.argv[1:] == ['--watch-target-toggle']
+    target_order = target_toggle or sys.argv[1:] == ['--watch-target-order']
     updating = target_order or targets or sys.argv[1:] == ['--collection-update']
     creation = updating or sys.argv[1:] == ['--collection-creation']
     if sys.argv[1:] and not (creation or markdown or pages or daily or collection_jobs or home or target_order):
@@ -168,7 +169,7 @@ def main():
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','version','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','updated_at','UPDATE')") == 't'
-                isolated_goose('down')
+                isolated_goose('down-to', '14')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '14'
                 isolated_goose('down')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '13'
@@ -178,10 +179,11 @@ def main():
                 isolated_goose('up-to', '14')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '14'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 't'
-                isolated_goose('up')
-                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
-                print('Collection order migration 14 Up/Down: dedicated display_order grant removed/restored; existing version/updated_at grants retained; schema restored through latest version: passed', flush=True)
+                isolated_goose('up-to', str(expected_version))
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
+                print('Collection order migration 14 Up/Down: dedicated display_order grant removed/restored; existing version/updated_at grants retained; schema restored through detected latest version: passed', flush=True)
             if target_order:
+                isolated_goose('down-to', '15')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','name','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','instruction','UPDATE')") == 't'
@@ -196,11 +198,34 @@ def main():
                 denial = subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-X', '-qAt', '-U', 'postgres', '-d', 'watchbrief', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate'],
                                         input='BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET display_order=display_order WHERE false; ROLLBACK;', text=True, capture_output=True, cwd=stage, env=environment)
                 assert denial.returncode != 0 and '42501' in denial.stderr
-                isolated_goose('up')
+                isolated_goose('up-to', '15')
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','display_order','UPDATE')") == 't'
                 sql("BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET display_order=display_order WHERE false; ROLLBACK;")
-                print('WatchTarget order migration 15 Up/Down: existing name/instruction/updated_at UPDATE retained; display_order only removed/restored and exercised: passed', flush=True)
+                isolated_goose('up-to', str(expected_version))
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
+                print('WatchTarget order migration 15 Up/Down: existing name/instruction/updated_at UPDATE retained; display_order only removed/restored and exercised; latest version restored: passed', flush=True)
+            if target_toggle:
+                isolated_goose('down-to', '16')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '16'
+                for column in ('name', 'instruction', 'updated_at', 'display_order', 'enabled'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','" + column + "','UPDATE')") == 't'
+                isolated_goose('down')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '15'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','enabled','UPDATE')") == 'f'
+                for column in ('name', 'instruction', 'updated_at', 'display_order'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','" + column + "','UPDATE')") == 't'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET name=name, instruction=instruction, updated_at=updated_at, display_order=display_order WHERE false; ROLLBACK;")
+                denial = subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-X', '-qAt', '-U', 'postgres', '-d', 'watchbrief', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate'],
+                                        input='BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET enabled=enabled WHERE false; ROLLBACK;', text=True, capture_output=True, cwd=stage, env=environment)
+                assert denial.returncode != 0 and '42501' in denial.stderr
+                isolated_goose('up-to', '16')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '16'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.watch_targets','enabled','UPDATE')") == 't'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; UPDATE app.watch_targets SET enabled=enabled WHERE false; ROLLBACK;")
+                isolated_goose('up-to', str(expected_version))
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
+                print('WatchTarget enabled migration 16 Up/Down: only enabled UPDATE added/removed; content/order privileges retained and exercised; latest version restored: passed', flush=True)
             # Extend the normal constraint suite with DDL and role-management denials.
             for role in ('watchbrief_api', 'watchbrief_user_creator', 'watchbrief_password_resetter', 'watchbrief_migrator'):
                 statements = ['CREATE ROLE forbidden_verification;']
@@ -335,7 +360,7 @@ def main():
                     runpy.run_path(str(stage / 'scripts/verify-collection-update.py'))['verify'](request, sql, token, other_token, ids[logins[0]]['collection'])
                 target_order_checks = None
                 if target_order:
-                    target_order_checks = runpy.run_path(str(stage / 'scripts/verify-watch-target-order.py'))['verify'](request, sql, token, other_token, logins[0])
+                    target_order_checks = runpy.run_path(str(stage / 'scripts/verify-watch-target-order.py'))['verify'](request, sql, token, other_token, logins[0], include_toggle=target_toggle)
                     target_collection = target_order_checks['collection_id']
                     target_snapshot = sql("SELECT coalesce(json_agg(to_jsonb(t) ORDER BY t.id)::text,'[]') FROM app.watch_targets t WHERE collection_id='" + target_collection + "'")
                     runpy.run_path(str(stage / 'scripts/verify-collection-order-replay.py'))['verify'](request, sql, token, logins[0])
@@ -414,7 +439,7 @@ def main():
                 # Browser receives private generated fixtures through a mode-600 file.
                 fixture = stage / '.local/browser.json'
                 fixture.write_text(json.dumps(dict(login_id=logins[0], password=passwords[2], ids=ids[logins[0]],
-                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_sources=sources, verify_schedules=schedules, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
+                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_schedules=schedules, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
                 print(run([node_binary, str(ROOT / 'scripts/verify-issue17-browser.mjs'), str(fixture)], timeout=420 if updating else 300), end='', flush=True)
                 tokens.extend(json.loads(fixture.read_text())['browser_tokens'])
                 if daily:
