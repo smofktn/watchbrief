@@ -239,6 +239,12 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 
 最初に隔離DBとChromiumで、既存複数対象と新規1対象を混ぜて上下移動し、編集内容も一緒に保存、詳細・設定一覧・再読込で同じ順序を確認する。失敗時は全体rollbackと入力保持を確かめ、通常DB・AWS・元AWSフォルダーには触れない。
 
+## 保存済みInformationSourceの削除（Issue #106）
+
+利用者の継続サイクル委任のもと窓口が正本の未完了範囲から選定した1件。親#18を最新mainへ同期後、親設計commitから子#106を分岐し、設計self-review→実装/隔離DB・Chromium試験→両self-review/修正と必要再試験→Issue全体self-review→base=#18の子PRへ進める。窓口が独立レビューと親/毎Issue main統合を担当し、実装担当はmerge/Issue状態変更をしない。この委任は本Issueのみで、未合意機能を無条件に承認しない。
+
+保存済みsource削除を既存PATCHへ任意 `delete_source_ids` として加え、空/省略は維持、sources追加/編集/削除合計20変更行・既存1MiB制限、旧digest/replay、owner lock/version、原子性を維持する。migration17はInformationSource DELETEだけを許可する。最後の1件も削除可能だがWatchTargetは残す。Job/Attempt/Report/input_snapshotと履歴source_id/本文は不変。削除確認dialog、即時DELETE API、Collection/WatchTarget/Schedule削除、Collection有効化、生成/外部取得は含めない。詳細は[正本](product-definition.md#情報源)、[更新API](API仕様/patch-api-collections.md#情報源削除への拡張issue-106)、[編集画面](画面仕様/コレクション本体の編集.md#保存済み情報源削除issue-106)と関連設計を参照する。
+
 ## 停止中CollectionのWatchTarget ON/OFF（Issue #103）
 
 継続サイクル委任のもと窓口が既存正本の未完了範囲から選定した1件。親#18を最新mainへ同期し、親設計commitから子#103を分岐する。設計セルフレビュー→実装/隔離DB・Chromium試験→実装/試験セルフレビューと修正→必要再試験→Issue全体セルフレビュー→base=#18の子PRへ進める。窓口が子PRの親統合と親からmain向けPR/最新CI後の統合を担当し、実装担当はmerge/Issue状態変更をしない。これは本件の継続委任であり、未合意の新機能を自動採用する記録ではない。

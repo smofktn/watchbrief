@@ -139,9 +139,15 @@ GenerationAttemptの `failure_type` は、処理結果を表す `status` とは�
 
 ## 情報源追加・編集（Issue #18）
 
-情報源の追加/編集もCollection全体の変更とする。本体・対象と一括確定し、同一要求の再試行で重複作成しない。保存済み対象への所属を必須とし、情報源移動・削除は今回扱わない。0件・同一URLを許可し、作成済み履歴/snapshotを変更しない。
+情報源の追加/編集/削除はCollection全体の変更とする。本体・対象と一括確定し、同一要求の再試行で重複作成しない。保存済み対象への所属を必須とし、情報源移動は扱わない。削除の詳細はIssue #106に記録する。0件・同一URLを許可し、作成済み履歴/snapshotを変更しない。
 
 入力・保存契約は[正本](product-definition.md#停止中collectionの情報源追加編集issue-18)と[更新API](API仕様/patch-api-collections.md#情報源追加編集への拡張issue-18)を参照する。
+
+## 保存済み情報源の削除（Issue #106）
+
+停止中Collectionの既存編集で保存済みInformationSourceの削除を下書きし、本体・対象の内容/状態/順序、他の情報源追加/編集、Scheduleと同じ最終保存へ含める。削除専用の即時経路・確認ダイアログは設けない。保存前取消では現在設定を保持し、最後の情報源も削除可能だがWatchTargetは残す。`delete_source_ids` の省略/空配列は維持を意味し、sources編集とのID重複は拒否する。競合後に最新値から編集し直す場合は、最新source集合へ全下書きを置き換え、既に削除されたsourceを復活させない。
+
+要求記録照合を現在の所属確認より先に行い、旧成功追加/編集要求の再送は保存済み結果だけを返す。削除後の再送でInformationSourceを復元・再作成しない。本人Collectionと停止状態/全体版を先に確認し、delete_source_idsの各IDから親WatchTargetを解決してpath Collection内の行だけ削除する。利用者は親Target IDを送らず、Collection内の任意Targetのsourceを削除できる。owner lock namespace 18を取り、削除・他の明示編集・版増加・要求記録を同一transactionで確定する。Job/Attempt/Report/input_snapshotと履歴のsource_id/名称/URL/本文は不変。現在設定と履歴source_idの間に外部キーを追加しない。停止中ならqueued/running Jobがあっても削除可能。詳細は[正本](product-definition.md#情報源)、[更新API](API仕様/patch-api-collections.md#情報源削除への拡張issue-106)、[画面](画面仕様/コレクション本体の編集.md#保存済み情報源削除issue-106)を参照する。
 
 ## Schedule一括保存への拡張
 

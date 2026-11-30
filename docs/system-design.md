@@ -1066,6 +1066,14 @@ Frontendは保存済み対象ごとに情報源下書きを保持し、変更行
 
 入力・保存契約は[正本](product-definition.md#停止中collectionの情報源追加編集issue-18)と[更新API](API仕様/patch-api-collections.md#情報源追加編集への拡張issue-18)を参照する。
 
+## 保存済み情報源の削除（Issue #106）
+
+Frontendは保存済みsourceの削除予定を編集下書きに保持し、新規source取り消し/既存編集と区別する。保存時だけ `delete_source_ids` を既存PATCHへ送り、成功後に詳細GETで再取得する。APIは既存本人lock/停止状態/version/request digest/replayを使い、要求記録を照合してから現在の所属を検証する。旧source追加/編集の成功要求は元結果を返すだけで、削除後に行を復元しない。
+
+PostgreSQL adapterはCollection更新transaction内で他の明示編集とsource DELETEを実行し、version増加と要求記録まで一括確定する。migration17は `information_sources` のDELETEだけをAPIへ許可し、Downでも既存INSERT/UPDATEと他migrationの権限を維持する。削除IDから現在の親WatchTargetを解決し、その親がpathの本人Collection配下であることをSQLで確認する。現在設定を削除しても履歴 `source_id` は参照値として残る。queued/running Job、Attempt、Report、input_snapshot、source_id/本文は一切変更せず、source_id外部キーも追加しない。
+
+隔離環境では最後の1件・ON/OFF対象、queued/running JobのsnapshotとReport内source_idを対応づけ、削除前後で履歴snapshotが不変で現在行だけが消えることを確認する。
+
 ## Schedule一括保存への拡張
 
 ブラウザは変更したScheduleだけを本体・対象・情報源と既存PATCHへ送り、結果不明時は同じ本文・要求番号で再試行する。APIは既存本人lock・停止状態・全体版検査のtransaction内でSchedule追加/編集と版増加・要求記録まで確定する。再送は保存済み結果を返し、追加IDを再生成しない。保存後の詳細GETと競合時の最新値比較・明示再編集も既存経路を共有する。
