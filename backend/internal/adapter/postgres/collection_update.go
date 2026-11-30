@@ -103,11 +103,16 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 	newTargetOrderIDs := make([]string, 0, len(input.Targets))
 	for _, target := range input.Targets {
 		if target.ID != nil {
-			_, err := q.UpdateCollectionTarget(ctx, generated.UpdateCollectionTargetParams{ID: *target.ID, CollectionID: id, Name: target.Name, Instruction: target.Instruction})
-			if errors.Is(err, pgx.ErrNoRows) {
+			var updateErr error
+			if target.Enabled == nil {
+				_, updateErr = q.UpdateCollectionTarget(ctx, generated.UpdateCollectionTargetParams{ID: *target.ID, CollectionID: id, Name: target.Name, Instruction: target.Instruction})
+			} else {
+				_, updateErr = q.UpdateCollectionTargetWithEnabled(ctx, generated.UpdateCollectionTargetWithEnabledParams{ID: *target.ID, CollectionID: id, Name: target.Name, Instruction: target.Instruction, Enabled: *target.Enabled})
+			}
+			if errors.Is(updateErr, pgx.ErrNoRows) {
 				return empty, domain.ErrResourceNotFound
 			}
-			if err != nil {
+			if updateErr != nil {
 				return empty, domain.ErrCollectionStore
 			}
 		} else {

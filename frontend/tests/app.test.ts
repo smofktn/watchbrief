@@ -1158,6 +1158,63 @@ describe('Collection and target atomic editing', () => {
     await flushPromises()
     expect(app.findAll('.collection-settings article section h4').map(node => node.text())).toEqual(['対象B（OFF）', '新規対象（ON）', '対象A（OFF）'])
   })
+  test('toggles saved target states in the draft and persists them with the same ordered/source update', async () => {
+    const source = { id: collectionID2, watch_target_id: otherId, name: 'B情報源', url: 'https://example.com/b', instruction: 'Bの情報源指示' }
+    const newTargetID = '01ARZ3NDEKTSV4RRFFQ69G5FAY'
+    const targetA = { ...existing, id, name: '対象A', enabled: true, display_order: 0, sources: [] }
+    const targetB = { ...existing, id: otherId, name: '対象B', enabled: false, display_order: 1, sources: [source] }
+    let current = { ...collection, targets: [targetA, targetB] }
+    let sent: RequestInit | undefined
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') {
+        sent = options
+        const body = JSON.parse(options.body as string)
+        const newChange = body.targets?.find((change: { id: string | null }) => change.id === null)
+        const persistedNew = { id: newTargetID, name: newChange?.name ?? '新規', instruction: newChange?.instruction ?? '', enabled: true, display_order: 0, sources: [] }
+        current = {
+          ...current,
+          version: '2',
+          targets: body.target_order.map((entry: { id?: string, client_key?: string }, index: number) => {
+            const target = entry.id === id ? targetA : entry.id === otherId ? targetB : persistedNew
+            const changed = entry.id === undefined
+              ? newChange && { name: newChange.name, instruction: newChange.instruction }
+              : body.targets?.find((change: { id: string | null }) => change.id === entry.id)
+            return { ...target, ...changed, display_order: index, sources: target.id === otherId && body.sources ? [{ ...source, ...body.sources[0] }] : target.sources }
+          }),
+        }
+        return response({ id, version: '2' })
+      }
+      return response(current)
+    })
+    await click('編集')
+    expect(app.text()).toContain('保存する状態：ON')
+    await click('対象 1をOFFにする')
+    await click('対象 2をONにする')
+    expect(app.find('#edit-title').exists()).toBe(true)
+    expect(app.find('button[aria-label="対象 1をONにする"]').exists()).toBe(true)
+    expect(app.find('button[aria-label="対象 2をOFFにする"]').exists()).toBe(true)
+    await click('対象 2を上へ')
+    expect(app.findAll('section[aria-labelledby="targets-title"] > fieldset').map(row => row.text().match(/保存する状態：(?:ON|OFF)/)?.[0])).toEqual(['保存する状態：ON', '保存する状態：OFF'])
+    await click('対象を追加')
+    await app.get('#target-name-2').setValue('ON固定の新規')
+    const targetRows = app.findAll('section[aria-labelledby="targets-title"] > fieldset')
+    expect(targetRows[2].text()).toContain('保存する状態：ON（保存後もON）')
+    expect(targetRows[2].findAll('button[aria-label]').filter(button => /を(?:ON|OFF)にする$/.test(button.attributes('aria-label') ?? '')).length).toBe(0)
+    const sourceInput = app.findAll('input').find(input => input.attributes('id')?.startsWith('source-name-'))!
+    await sourceInput.setValue('明示変更したB情報源')
+    await click('保存')
+    const payload = JSON.parse(sent!.body as string)
+    expect(payload.targets).toMatchObject([
+      { id: otherId, enabled: true },
+      { id, enabled: false },
+      { id: null, name: 'ON固定の新規' },
+    ])
+    expect(payload.targets[2]).not.toHaveProperty('enabled')
+    expect(payload.sources).toMatchObject([{ watch_target_id: otherId, name: '明示変更したB情報源' }])
+    expect(app.find('#edit-title').exists()).toBe(false)
+    expect(app.findAll('.collection-settings article section h4').map(node => node.text())).toEqual(['対象B（ON）', '対象A（OFF）', 'ON固定の新規（ON）'])
+  })
   test('target retry retains exact payload and key; all fields freeze; conflict compares and resets whole draft', async () => {
     const attempts: RequestInit[] = []
     let reads = 0

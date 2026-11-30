@@ -238,3 +238,9 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 停止中Collectionの既存編集で保存済み/新規WatchTargetを上下移動し、本体と配下変更を最後に一括保存する。小文字UUID v4 client keyと完全target_order、同じ順序の疎/同値値維持、既存PATCH digest/replay、本人lock namespace 18、Collection全体version、列単位DB権限を同期する。新しい登録総数上限、対象削除/ON-OFF/有効化、生成・外部取得は追加しない。詳細は[正本](product-definition.md#停止中collectionのwatchtarget並べ替えissue-100)、[更新API](API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)、[画面](画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)と関連設計を参照する。
 
 最初に隔離DBとChromiumで、既存複数対象と新規1対象を混ぜて上下移動し、編集内容も一緒に保存、詳細・設定一覧・再読込で同じ順序を確認する。失敗時は全体rollbackと入力保持を確かめ、通常DB・AWS・元AWSフォルダーには触れない。
+
+## 停止中CollectionのWatchTarget ON/OFF（Issue #103）
+
+継続サイクル委任のもと窓口が既存正本の未完了範囲から選定した1件。親#18を最新mainへ同期し、親設計commitから子#103を分岐する。設計セルフレビュー→実装/隔離DB・Chromium試験→実装/試験セルフレビューと修正→必要再試験→Issue全体セルフレビュー→base=#18の子PRへ進める。窓口が子PRの親統合と親からmain向けPR/最新CI後の統合を担当し、実装担当はmerge/Issue状態変更をしない。これは本件の継続委任であり、未合意の新機能を自動採用する記録ではない。
+
+停止中Collectionの既存対象のON/OFFだけを既存PATCHの一括保存へ加える。省略時の状態保持、新規対象はON、既存順/lock/version/旧digest-replay/原子性を維持し、migration16でenabled列だけをUPDATE許可する。全OFFの停止中Collectionを許可するがCollection有効化要件は変えず、生成/削除は追加しない。ON/OFFだけではInformationSourceを変更せず、同じ要求で明示された情報源編集は既存契約どおり保存する。履歴は不変。migration14/15/16のUp/Down確認は固定latest番号に依存せず、各対象版の試験後に検出済み最新migrationへ戻す。[正本](product-definition.md#停止中collection内watchtargetのonoff-issue-103)、[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)、[画面](画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照する。

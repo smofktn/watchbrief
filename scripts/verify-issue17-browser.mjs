@@ -245,7 +245,7 @@ try {
   }
   if (fixture.verify_target_order) {
     const { verifyWatchTargetOrder } = await import('./verify-watch-target-order-browser.mjs')
-    issued.push(await verifyWatchTargetOrder({ checkpoint: value => { phase = 'watch-target-order-' + value }, evaluate, waitFor, navigate, click, submit, fixture, token }))
+    issued.push(await verifyWatchTargetOrder({ checkpoint: value => { phase = 'watch-target-order-' + value }, evaluate, waitFor, navigate, reload, click, submit, fixture, token }))
   }
   if (fixture.verify_sources) {
     const { verifySources } = await import('./verify-collection-sources-browser.mjs')

@@ -416,7 +416,7 @@ APIに追加する権限は、本体のname・research_instruction・initial_loo
 
 ## WatchTarget追加・編集（Issue #78）
 
-[合意した入力範囲](product-definition.md#停止中collectionのwatchtarget追加編集issue-18範囲合意済み)は既存watch_targetsのname・instructionに対応する。goose版11でAPIへ必要列INSERT（id・collection_id・name・instruction・enabled・display_order）とUPDATE（name・instruction・updated_at）だけを追加する。SELECTは既存権限を使う。対象削除・有効状態更新・履歴更新・要求記録UPDATEは許可しない。enabledのDB既定falseや既存行は変更せず、新規対象は保存経路が明示的にtrueを設定する。
+[合意した入力範囲](product-definition.md#停止中collectionのwatchtarget追加編集issue-18範囲合意済み)は既存watch_targetsのname・instructionに対応する。goose版11でAPIへ必要列INSERT（id・collection_id・name・instruction・enabled・display_order）とUPDATE（name・instruction・updated_at）を追加した。SELECTは既存権限を使う。版11時点では対象削除・有効状態更新・履歴更新・要求記録UPDATEを許可しなかった。enabledのDB既定falseや既存行は変更せず、新規対象は保存経路が明示的にtrueを設定する。
 
 既存の本人単位transaction advisory lockとcollection_update_requestsを共有する。本体・対象変更・Collectionの版の1増加・要求記録は同じtransactionで確定する。既存対象は所有Collectionへの所属を条件にname・instruction・updated_atだけを変更する。別Collectionの対象は他者所有／不存在と同じ404として全rollbackする。新規対象はAPI側でULIDを生成し、既存の最大display_order+1で末尾へ追加する。整数の上限超過も全rollbackとする。省略した対象、既存対象の状態・順序・情報源は変更しない。
 
@@ -433,6 +433,12 @@ API要求は既存PATCHの任意 `target_order` に、保存済み対象の `{id
 対象集合と順序を検証後、既存変更行を更新し新規行を追加し、最終順を同じtransactionで適用する。target_order付き新規行は一時的に安全なdisplay_orderでINSERTして完全列から最終値へ更新し、既存値の整数上限+1に依存しない。target_orderなしの旧要求は既存のMAX+1で末尾追加する。現在の `display_order,id` 順と希望ID列が同じなら同値/疎な値を正規化せず、対象順序行は更新しない。変化時は0始まり連番を用い、値が変わる対象だけ `display_order,updated_at` を更新する。既存PATCHに従ってCollection versionは受理された新規保存ごとに一度進め、順序・対象変更・要求記録のどれかで失敗した場合は全rollbackする。新規総数上限、順序一意制約、追加index、専用要求表は設けず、既存要求記録を再利用する。
 
 専用隔離DBでmigration Up/Downと許可列・拒否列、複数対象/同値/疎な順序、同一要求再送、版競合、処理途中失敗rollback、既存PATCH replayを確認する。通常DB・配備DBには適用しない。[API](API仕様/patch-api-collections.md#watchtarget並べ替えへの拡張issue-100)を参照する。
+
+## WatchTarget有効状態更新（Issue #103）
+
+既存 `watch_targets.enabled` を使い、列・index・制約は追加しない。goose版16で `watchbrief_api` へ `watch_targets.enabled` のUPDATE列権限だけを追加する。版11の `name`/`instruction`/`updated_at` と版15の `display_order` のUPDATE権限を維持し、Downは `enabled` だけをREVOKEする。ID/collection_id、Collection自身のenabled、配下情報源、履歴、要求記録のUPDATE/DELETE、DDL/role管理は許可しない。
+
+既存PATCHの対象変更行に任意の `enabled` bool を追加する。省略は既存状態を保持し、明示falseはJSON/digestに残る。enabledは保存済み対象だけに許可し、新規id:null行は要求値を受け付けず、既存のINSERTがtrueを設定する。既存UPDATE列の変更・状態更新・対象順更新・Collection version・要求記録は1 transaction内で保存する。ON/OFF切替だけでは配下InformationSourceを変更/削除しない。同じ要求で明示編集されたInformationSourceは既存契約どおりに保存する。Job/Attempt/Report/input_snapshotは常に不変とする。専用隔離DBで版16 Down後にenabledのUPDATE拒否と他の編集/順序列権限の保持、Up後の許可を実動作とカタログの両方で確認する。[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)を参照する。
 
 ## 情報源追加・編集（Issue #18）
 

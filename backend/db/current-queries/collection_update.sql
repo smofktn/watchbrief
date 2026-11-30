@@ -21,6 +21,11 @@ UPDATE app.watch_targets SET name = $3, instruction = $4, updated_at = clock_tim
 WHERE id = $1 AND collection_id = $2
 RETURNING id;
 
+-- name: UpdateCollectionTargetWithEnabled :one
+UPDATE app.watch_targets SET name = $3, instruction = $4, enabled = $5, updated_at = clock_timestamp()
+WHERE id = $1 AND collection_id = $2
+RETURNING id;
+
 -- name: AppendCollectionTarget :exec
 INSERT INTO app.watch_targets(id, collection_id, name, instruction, enabled, display_order)
 SELECT $1, $2, $3, $4, true, COALESCE(MAX(display_order), -1) + 1

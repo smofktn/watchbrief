@@ -116,6 +116,12 @@ make coverage
 
 `make frontend-test` は仮応答でDOM順/入力と情報源の対応/取消/要求本文を確認する。ルートの `make verify-watch-target-order` は使い捨てDB/Chromiumで実保存、同要求再送、競合、詳細/一覧/再読込、遅延401/logout消去を確認する。[画面仕様](../docs/画面仕様/コレクション本体の編集.md#watchtarget並べ替えissue-100)を参照。
 
+## WatchTargetのON/OFF一括保存（Issue #103）
+
+停止中Collectionの編集で保存済みWatchTargetの「ONにする」「OFFにする」を選び、最後の「保存」で確定する。新規行はONで保存され、状態操作はできない。取消・競合・結果不明時も、既存の下書き保持/同一要求再送/認証変更時の消去契約に従う。
+
+`make frontend-test` は既存/新規行の状態・要求本文と従来ON初期値を確認する。ルートの `make verify-watch-target-toggle` は実DB保存/再読込、応答喪失後の同要求再送、取消、既存並べ替え・情報源対応と認証消去を使い捨てDB/Chromiumで検証する。[画面仕様](../docs/画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照。
+
 ### 情報源の一括保存（Issue #80）
 
 停止中Collection詳細の編集で、保存済み対象の情報源を追加・編集し、本体/対象とまとめて保存する。新規対象には保存後に情報源を追加する。URLは検証・保存・テキスト表示だけを行い、外部アクセスや正規化・重複検査・削除は行わない。契約は[更新API](../docs/API仕様/patch-api-collections.md)を参照。

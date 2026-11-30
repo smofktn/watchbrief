@@ -158,6 +158,37 @@ func TestTargetOrderDigestAndShapeValidation(t *testing.T) {
 	}
 }
 
+func TestTargetEnabledDigestPreservesLegacyShapeAndFalse(t *testing.T) {
+	const collectionID = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	targetID := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const requestKey = "10112233-4455-4677-8899-aabbccddeeff"
+	base := domain.CollectionUpdate{NewCollection: domain.NewCollection{Name: "架空", InitialLookbackMode: "ai"}, Version: "1",
+		Targets: []domain.TargetChange{{ID: &targetID, Name: "対象", Instruction: "補足"}}}
+	store := &updateStoreStub{}
+	uc := UpdateCollection{Store: store}
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, base); err != nil {
+		t.Fatal(err)
+	}
+	legacy := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","targets":[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","name":"対象","instruction":"補足"}]}`))
+	if store.digest != legacy {
+		t.Fatal("legacy target digest changed when enabled was omitted")
+	}
+	falseValue := false
+	base.Targets[0].Enabled = &falseValue
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, base); err != nil {
+		t.Fatal(err)
+	}
+	expected := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","targets":[{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","name":"対象","instruction":"補足","enabled":false}]}`))
+	if store.digest != expected || store.digest == legacy {
+		t.Fatal("explicit false was omitted or reordered")
+	}
+	newTarget := domain.TargetChange{Name: "新規", Instruction: "", Enabled: &falseValue}
+	base.Targets = []domain.TargetChange{newTarget}
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, base); err == nil {
+		t.Fatal("new target was allowed to choose enabled state")
+	}
+}
+
 func TestSourceDigestBindingAndTargetCompatibility(t *testing.T) {
 	id := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const key = "00112233-4455-4677-8899-aabbccddeeff"
