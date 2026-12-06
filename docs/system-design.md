@@ -1149,3 +1149,7 @@ APIは既存owner lock namespace 18、request digest/replayの先行照合、Col
 ## 保存済みSchedule削除（Issue #109）
 
 Frontendは既存編集のSchedule削除予定を下書きとして持ち、最後の一括PATCHだけで確定する。APIは既存owner lock・全体version・要求記録照合を再利用し、旧成功要求の再送で削除済みScheduleを復活させない。adapterは同じtransaction内でpath Collectionに属するScheduleだけを削除し、他の明示編集・版・要求記録まで一括確定する。Job/Attempt/Report/input_snapshot・予定時刻は不変。新API/依存・生成処理は追加しない。[通信契約](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。
+
+## 保存済みWatchTarget削除（Issue #112）
+
+Frontendは対象削除予定と配下下書きを保持し、最終PATCHでは削除対象を編集/source変更/完全順序から除く。APIは既存owner lock・要求記録・停止/全体版を再利用する。adapterは残存順序集合を確認し、明示source削除と対象DELETE/CASCADEを他の明示編集より先に行う。削除された対象のdisplay_order最大値が新規追加を妨げないようにする。全変更/版/要求記録を同一transactionで確定し、旧成功要求の再送で復活させない。Job等の全履歴と履歴IDは不変。[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。

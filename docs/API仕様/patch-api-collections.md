@@ -218,3 +218,13 @@ InformationSourceのDELETEは現在設定だけに適用する。WatchTargetは�
 所有者Collectionを読み、旧要求key/digest照合を停止・全体version・現在所属確認より先に行う。旧成功追加/編集の再送は元結果だけを返し、削除済み行を再作成しない。新規要求は本人lock namespace18・停止・版を確認し、Schedule IDとpath Collection IDの両方を条件にDELETEする。不存在/別Collection/他Userは同じ404。削除と他の明示編集・版1増加・要求記録は同一transaction、失敗は全rollback。
 
 正規化JSONの末尾omitemptyで旧payload/digestを保持する。migration18でAPIへcollection_schedules DELETEだけを付与し、DownはDELETEだけを戻す。queued/running Jobの存在では停止中の削除を拒否せず、全履歴・既存予定時刻と現在の対象/情報源を維持する。独立DELETE API・空欄による暗黙削除・Collection有効化・生成は追加しない。
+
+## WatchTarget削除への拡張（Issue #112）
+
+末尾omitemptyの任意 `delete_target_ids`（保存済み対象の正規ULID配列）を追加する。省略/空は維持、null・不正/重複ID、同IDのtargets編集、削除対象へのsources追加/編集、target_orderへの削除ID列挙は400。targets追加/編集と明示削除の合計を1要求20行とし、sourceの明示変更20行・本文1MiBを維持する。CASCADEする子情報源数を登録総数制限にはしない。
+
+target_order指定時は削除後に残す全保存済みIDと新規client keyを指定する。未指定時は残存行の順序を保持する。削除対象配下のsourceをdelete_source_idsにも明示する要求は許可し、明示source削除を先に行ってから対象を削除する。削除対象への情報源編集は拒否し、残す対象への情報源変更やSchedule変更は同じ保存へ含められる。例：`"delete_target_ids": ["01ARZ3NDEKTSV4RRFFQ69G5FAX"]`。
+
+既存本人lock namespace18、要求記録照合→停止/全体版→現在所属・順序を確認し、明示source削除→所属限定対象DELETE/CASCADE→残存対象/新規対象・source等の明示編集/最終順→版/要求記録を同一transactionで確定する。対象とpath Collection IDの両条件を必須にし、他者/別Collection/不存在は同じ404。順序は残存集合で判定し、削除行の大きなdisplay_orderを新規追加へ引き継がない。旧成功追加/編集/並べ替えの再送は元結果だけを返し、削除後に復活させない。どの失敗も全rollback。
+
+migration19はwatch_targets DELETEだけを付与し、Downもその権限だけを戻す。停止中ならqueued/running Jobがあっても削除可能。対象削除だけではCollection/Scheduleを削除せず、他の明示変更がない設定と全生成/Report履歴・履歴ID/本文を維持する。独立DELETE API・確認dialog・Collection有効化/削除・生成は追加しない。
