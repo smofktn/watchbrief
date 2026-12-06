@@ -288,3 +288,9 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 既存PATCHへdelete_schedule_idを追加し、本人Collection所属・停止・全体版・要求記録を確認して、他の明示編集と同一transactionで削除する。旧成功追加/編集再送では復活させない。API契約は[更新API](../docs/API仕様/patch-api-collections.md#schedule削除への拡張issue-109)。必要なmigration18はcollection_schedules DELETEだけを付与し、Downで従来のINSERT/UPDATEや他機能権限を維持する。通常起動/配備への自動適用は追加しない。
 
 検証入口はルートの `make verify-schedule-delete`。既存Go/Node・Docker/Compose・goose・Chromiumが必要で、補助libsはBROWSER_LIBRARY_PATHを使用できる。使い捨てproject/空きport/架空データで権限Down/Up、旧要求互換・所属/認証/CSRF・混在一括保存とrollback、並列再送/競合、queued/runningを含む全履歴/Report・予定時刻保持、画面取消/再編集/応答破棄の正確な再試行、秘密非混入とcleanupを検証する。通常DBの稼働状態は読み取り比較だけを行い、migrationを適用しない。
+
+## 保存済みWatchTargetの削除（Issue #112）
+
+既存PATCHのdelete_target_idsと残存集合の完全target_orderを扱い、source明示削除→対象DELETE/CASCADEを先行させて他の編集/追加・版/要求記録まで同じtransactionで確定する。旧成功対象/source追加編集・順序要求で復活させない。migration19はwatch_targets DELETEだけを追加し、Downでも従来の各列INSERT/UPDATEとsource/Schedule削除権限を維持する。[API](../docs/API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照。通常起動/配備への自動migrationは追加しない。
+
+入口は `make verify-watch-target-delete`。使い捨てDB/架空データ/Chromiumと既存Go/Node・Docker/Compose・gooseが必要。補助libsはBROWSER_LIBRARY_PATHで指定できる。既存情報源削除回帰も含め、17/19の権限Down/Up、残存順序と最大order対象削除＋新規追加、source明示削除とCASCADEの併用・残存source編集、ON/OFF対象/最後の対象削除、認証/所属/CSRF・並列再送/競合/rollback・旧要求非復活、対応するqueued/running/succeeded snapshot/履歴IDと全Report保持、画面取消/再編集/応答喪失再試行を検証する。専用環境除去・秘密非混入・通常DBの稼働状態不変まで確認し、通常DBは操作しない。

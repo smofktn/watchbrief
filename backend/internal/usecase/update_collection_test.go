@@ -310,3 +310,17 @@ func TestDeleteScheduleDigest(t *testing.T) {
 		t.Fatal("schedule deletion was not bound canonically to the digest")
 	}
 }
+
+func TestDeleteTargetDigest(t *testing.T) {
+	const id = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	const key = "00112233-4455-4677-8899-aabbccddeeff"
+	store := &updateStoreStub{}
+	input := domain.CollectionUpdate{NewCollection: domain.NewCollection{Name: "架空", InitialLookbackMode: "ai"}, Version: "1", DeleteTargetIDs: []string{"01ARZ3NDEKTSV4RRFFQ69G5FAV"}}
+	if _, err := (UpdateCollection{Store: store}).Update(context.Background(), [32]byte{}, id, key, input); err != nil {
+		t.Fatal(err)
+	}
+	expected := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","delete_target_ids":["01ARZ3NDEKTSV4RRFFQ69G5FAV"]}`))
+	if store.digest != expected {
+		t.Fatal("deletion not canonically bound to digest")
+	}
+}

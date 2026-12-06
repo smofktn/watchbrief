@@ -175,3 +175,7 @@ cursorはサーバー値のまま再送し、解読/再生成/URL・storage永�
 ## 保存済みScheduleの削除（Issue #109）
 
 既存Schedule欄の削除操作は下書きだけを変更する。予定中は保存済みcronをテキスト表示し、取り消すと編集途中の式へ戻す。最後の全体保存・結果不明時の同key同本文再送・最新値からの再編集・認証/route/logout消去を既存composableで扱う。画面単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-schedule-delete`。[API](../docs/API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](../docs/画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)が契約の更新先。
+
+## 保存済みWatchTargetの削除（Issue #112）
+
+対象の削除予定中は名前と配下source数をテキスト表示し、対象/子の入力と並べ替えを隠す。取消で子を含む下書きを戻す。削除予定を除いて対象移動・完全順序とsource変更payloadを作り、対象追加/編集/削除20行とsource明示変更20行を保存時に検証する。最新値再編集では古い削除IDを残さず、認証/route/logoutで消去する。単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-watch-target-delete`。契約は[API](../docs/API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](../docs/画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)に集約する。

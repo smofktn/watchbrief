@@ -290,3 +290,22 @@ func TestDeleteScheduleStrictJSON(t *testing.T) {
 		t.Fatal("accepted duplicate root field")
 	}
 }
+
+func TestDeleteTargetIDsStrictJSON(t *testing.T) {
+	base := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"`
+	for _, value := range []string{`null`, `true`, `123`, `"id"`, `[null]`, `[1]`, `["bad"]`, `["01ARZ3NDEKTSV4RRFFQ69G5FAV","01ARZ3NDEKTSV4RRFFQ69G5FAV"]`} {
+		input, err := readCollectionUpdate([]byte(base + `,"delete_target_ids":` + value + `}`))
+		if err == nil && input.Validate() == nil {
+			t.Fatalf("accepted invalid deletion %s", value)
+		}
+	}
+	for _, value := range []string{`[]`, `["01ARZ3NDEKTSV4RRFFQ69G5FAV"]`} {
+		input, err := readCollectionUpdate([]byte(base + `,"delete_target_ids":` + value + `}`))
+		if err != nil || input.Validate() != nil {
+			t.Fatal("valid deletion rejected", err)
+		}
+	}
+	if _, err := readCollectionUpdate([]byte(base + `,"delete_target_ids":[],"delete_target_ids":[]}`)); err == nil {
+		t.Fatal("duplicate root field accepted")
+	}
+}
