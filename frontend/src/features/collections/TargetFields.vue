@@ -3,7 +3,7 @@ import Button from 'primevue/button'
 import SourceFields from './SourceFields.vue'
 import type { TargetDraft } from './targetForm'
 defineProps<{ targets: TargetDraft[]; disabled: boolean }>()
-const emit = defineEmits<{ add: []; remove: [index: number]; move: [index: number, direction: -1 | 1]; toggle: [index: number]; addSource: [index: number]; removeSource: [targetIndex: number, sourceIndex: number] }>()
+const emit = defineEmits<{ add: []; remove: [index: number]; move: [index: number, direction: -1 | 1]; toggle: [index: number]; addSource: [index: number]; removeSource: [targetIndex: number, sourceIndex: number]; deleteSource: [targetIndex: number, sourceIndex: number] }>()
 </script>
 <template>
   <section aria-labelledby="targets-title">
@@ -22,7 +22,7 @@ const emit = defineEmits<{ add: []; remove: [index: number]; move: [index: numbe
       <label :for="`target-instruction-${index}`">補足指示（任意・10,000文字以内）</label>
       <textarea :id="`target-instruction-${index}`" v-model="target.instruction" :aria-invalid="!!target.error" :aria-describedby="target.error ? `target-error-${index}` : undefined" />
       <p v-if="target.error" :id="`target-error-${index}`" role="alert">{{ target.error }}</p>
-      <SourceFields v-if="target.id !== null" :sources="target.sources" :target-index="index" :disabled="disabled" @add="emit('addSource', index)" @remove="emit('removeSource', index, $event)" />
+      <SourceFields v-if="target.id !== null" :sources="target.sources" :target-index="index" :disabled="disabled" @add="emit('addSource', index)" @remove="emit('removeSource', index, $event)" @delete="emit('deleteSource', index, $event)" />
       <p v-else>対象を保存してから情報源を追加してください。</p>
       <Button v-if="target.id === null" type="button" label="追加を取り消す" @click="emit('remove', index)" />
     </fieldset>

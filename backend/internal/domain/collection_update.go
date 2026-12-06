@@ -12,11 +12,12 @@ var ErrCollectionNotStopped = errors.New("collection must be stopped")
 
 type CollectionUpdate struct {
 	NewCollection
-	Version     string              `json:"version"`
-	Targets     []TargetChange      `json:"targets,omitempty"`
-	Sources     []SourceChange      `json:"sources,omitempty"`
-	Schedule    *ScheduleChange     `json:"schedule,omitempty"`
-	TargetOrder *[]TargetOrderEntry `json:"target_order,omitempty"`
+	Version         string              `json:"version"`
+	Targets         []TargetChange      `json:"targets,omitempty"`
+	Sources         []SourceChange      `json:"sources,omitempty"`
+	Schedule        *ScheduleChange     `json:"schedule,omitempty"`
+	TargetOrder     *[]TargetOrderEntry `json:"target_order,omitempty"`
+	DeleteSourceIDs []string            `json:"delete_source_ids,omitempty"`
 }
 
 // Decimal strings avoid loss of bigint precision in browser JSON.
@@ -94,8 +95,8 @@ func (input CollectionUpdate) Validate() error {
 			return ErrInvalidIdentifier
 		}
 	}
-	if len(input.Sources) > 20 {
-		return &CollectionInputError{Fields: map[string]string{"sources": "1回に保存できる情報源変更は20行までです。"}}
+	if len(input.Sources)+len(input.DeleteSourceIDs) > 20 {
+		return &CollectionInputError{Fields: map[string]string{"sources": "1回に保存できる情報源の追加・編集・削除は20行までです。"}}
 	}
 	sourceIDs := map[string]bool{}
 	for _, source := range input.Sources {
@@ -112,6 +113,12 @@ func (input CollectionUpdate) Validate() error {
 		if text.Validate() != nil || !ValidSourceURL(source.URL) {
 			return &CollectionInputError{Fields: map[string]string{"sources": "情報源の表示名・URL・補足指示を確認してください。"}}
 		}
+	}
+	for _, sourceID := range input.DeleteSourceIDs {
+		if !ValidIdentifier(sourceID) || sourceIDs[sourceID] {
+			return ErrInvalidIdentifier
+		}
+		sourceIDs[sourceID] = true
 	}
 	if input.Schedule != nil {
 		if input.Schedule.ID != nil && !ValidIdentifier(*input.Schedule.ID) {

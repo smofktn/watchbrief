@@ -111,6 +111,6 @@ CREATE TRIGGER verify_source_failure BEFORE INSERT ON app.collection_update_requ
     assert patch(large)[0]==200
     assert len(next(t for t in detail()['targets'] if t['id']==tid)['sources'])>20
     assert all(snapshot()[t]==stable[t] for t in tables if t not in ('collections','watch_targets','information_sources','collection_update_requests'))
-    for statement in ('DELETE FROM app.information_sources WHERE false','UPDATE app.information_sources SET watch_target_id=id WHERE false','UPDATE app.information_sources SET id=watch_target_id WHERE false','UPDATE app.generation_jobs SET collection_name=\'x\' WHERE false'):
+    for statement in ('UPDATE app.information_sources SET watch_target_id=id WHERE false','UPDATE app.information_sources SET id=watch_target_id WHERE false','UPDATE app.generation_jobs SET collection_name=\'x\' WHERE false'):
         sql('BEGIN; SET LOCAL ROLE watchbrief_api; DO $verify$ BEGIN BEGIN '+statement+"; RAISE EXCEPTION 'Unexpectedly allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $verify$; ROLLBACK;")
     print('Source API: atomic body/target/source add/edit, duplicate URL, 8-way replay and mixed race, exact legacy digest/replay, owner/parent 404, URL/limits/CSRF, rollback/retry, history and minimum privileges: passed',flush=True)
