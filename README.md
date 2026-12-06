@@ -160,3 +160,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## WatchTargetのON/OFF（Issue #103）
 
 停止中Collectionの既存編集で保存済みWatchTargetのON/OFFを切り替え、本体・対象・情報源など既存の変更と一括保存します。新規行は従来どおりONで、Collection自体の有効化や生成は行いません。ON/OFFだけでは情報源を変更せず、同時に明示編集した情報源は既存契約どおり保存します。隔離検証入口は `make verify-watch-target-toggle` です。[編集画面](docs/画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)と[更新API](docs/API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)を参照してください。
+
+## 保存済みScheduleの削除（Issue #109）
+
+停止中Collectionの既存編集からScheduleを削除予定にし、最後に一括保存する。保存済みの式を空にする操作とは区別し、取消・競合時の入力保持・同一要求再試行を扱う。手順と検証は[Backend](backend/README.md#保存済みscheduleの削除issue-109)、操作は[編集画面](docs/画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。

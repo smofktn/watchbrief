@@ -81,3 +81,7 @@ Chromiumでは削除予定/取消・logout・競合後の最新source集合へ�
 ## 一括起動の監督処理の検証
 
 `make verify-dev` は使い捨ての偽サービスと実際のOSプロセスで、DB待機後の起動、Ctrl+C/TERM、DB起動失敗、片方の終了時の全アプリ停止、孫プロセスの待受終了、多重起動拒否とロック再利用を確認する。通常DB・Dockerを使わず、実API/画面との接続確認とは区別する。監督処理は `.local/dev.lock` のflockで同じ作業フォルダーの一括起動を1つに制限する。終了時は最大12秒待ってから残る子プロセスを強制終了する。SIGKILLやOS停止時の後始末までは保証しない。
+
+## Schedule削除の追加検証（Issue #109）
+
+`make verify-schedule-delete` は既存の作成/本体/対象/情報源/Schedule追加編集回帰と、Schedule削除のAPI/Chromiumを逐次実行する。migration18 DELETEだけのDown/Up、旧要求非復活・認証/所属/CSRF・並列再送/競合/rollback、対応するqueued/running/succeeded Jobのsnapshotと全Report履歴保持、削除予定/取消/logout/最新値再編集・fetch境界での成功応答破棄と正確な再試行を検証する。通常DB状態不変、秘密非混入、専用環境除去まで確認する。実回線断やDB commit応答喪失の実証とは区別する。

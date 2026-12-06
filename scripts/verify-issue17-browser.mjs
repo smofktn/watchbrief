@@ -259,6 +259,10 @@ try {
     const { verifySchedules } = await import('./verify-collection-schedules-browser.mjs')
     issued.push(await verifySchedules({ checkpoint: value => { phase = 'collection-schedules-' + value }, call, evaluate, waitFor, navigate, click, submit, fixture, stopDB, startDB, token }))
   }
+  if (fixture.verify_schedule_delete) {
+    const { verifyScheduleDelete } = await import('./verify-schedule-delete-browser.mjs')
+    issued.push(await verifyScheduleDelete({ checkpoint: value => { phase = 'schedule-delete-' + value }, evaluate, waitFor, navigate, click, submit, fixture, token }))
+  }
   if (fixture.verify_markdown) {
     const { verifyMarkdown } = await import('./verify-report-markdown-browser.mjs')
     issued.push(await verifyMarkdown({ checkpoint: value => { phase = 'report-markdown-' + value }, call, evaluate, waitFor, navigate, click, submit, fixture, token, networkRequests, externalRequests }))
@@ -293,7 +297,7 @@ try {
   await writeFile(process.argv[2], JSON.stringify({ ...fixture, browser_tokens: issued }))
   console.log('Browser: protected Report return, safe fallback, own settings/safe Report, real DB outage and retry for login/me/settings/reports/logout: passed')
 } catch (error) {
-  const location = /verify-(?:collection-(?:update|targets|sources|source-delete|schedules|jobs)|watch-target-order|report-markdown|report-pages|daily-jobs)-browser\.mjs:(\d+):\d+/.exec(error.stack ?? '')
+  const location = /verify-(?:collection-(?:update|targets|sources|source-delete|schedules|jobs)|schedule-delete|watch-target-order|report-markdown|report-pages|daily-jobs)-browser\.mjs:(\d+):\d+/.exec(error.stack ?? '')
   if (location) { console.error('browser_line=' + location[1]) }
   if (/^[A-Z_0-9]+$/.test(error.code ?? '')) { console.error('browser_code=' + error.code) }
   console.error('browser_stage=' + phase)

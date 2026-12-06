@@ -15,6 +15,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   const form = reactive({ name: '', instruction: '', mode: 'ai', days: '', cron: '' })
   const targets = reactive<TargetDraft[]>([])
   const hasSchedule = ref(false)
+  const deleteSchedulePending = ref(false)
+  const savedScheduleCron = ref('')
   let baseline = original
   const fields = reactive({ name: '', instruction: '', days: '', cron: '' })
   const busy = ref(false)
@@ -35,6 +37,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     version = value.version
     baseline = value
     hasSchedule.value = value.schedule !== null
+    savedScheduleCron.value = value.schedule?.cron_expression ?? ''
+    deleteSchedulePending.value = false
     targets.splice(0, targets.length, ...targetDrafts(value))
   }
   assign(original)
@@ -46,6 +50,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     Object.assign(fields, { name: '', instruction: '', days: '', cron: '' })
     targets.splice(0)
     hasSchedule.value = false
+    savedScheduleCron.value = ''
+    deleteSchedulePending.value = false
     version = ''; key = ''; payload = ''
     latest.value = null
     message.value = ''
@@ -61,7 +67,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     const retrying = uncertain.value
     if (!checking && !retrying) {
       const bodyValid = validateCollectionForm(form, fields)
-      const scheduleChanged = form.cron !== (baseline.schedule?.cron_expression ?? '')
+      const scheduleChanged = !deleteSchedulePending.value && form.cron !== (baseline.schedule?.cron_expression ?? '')
       fields.cron = scheduleChanged && !validCron(form.cron) ? form.cron === '' && hasSchedule.value ? '登録済みの式は空にできません。日本時間の5フィールドcron式を入力してください。' : '日本時間の5フィールドcron式を入力してください。' : ''
       const scheduleValid = !fields.cron
       const targetsValid = validateTargets(targets)
@@ -91,7 +97,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         message.value = '保存を準備できません。詳細へ戻って再度お試しください。'
         return
       }
-      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}) })
+      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}), ...(deleteSchedulePending.value ? { delete_schedule_id: baseline.schedule!.id } : {}) })
       if (new TextEncoder().encode(payload).length > 1048576) {
         key = ''; payload = ''
         message.value = '保存する内容が大きすぎます。入力を減らしてください。'
@@ -247,5 +253,13 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(`sources-title-${targetIndex}`)?.focus()
   }
-  return { hasSchedule, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
+  const toggleScheduleDeletion = async () => {
+    if (busy.value || uncertain.value || conflict.value || terminal.value || !baseline.schedule) { return }
+    deleteSchedulePending.value = !deleteSchedulePending.value
+    fields.cron = ''
+    message.value = ''
+    await nextTick()
+    document.getElementById(deleteSchedulePending.value ? 'schedule-delete-undo' : 'schedule-cron')?.focus()
+  }
+  return { hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
 }

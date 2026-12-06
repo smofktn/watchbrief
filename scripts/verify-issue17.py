@@ -34,7 +34,8 @@ def main():
     pages = sys.argv[1:] == ['--report-pages']
     home = sys.argv[1:] == ['--home']
     markdown = sys.argv[1:] == ['--report-markdown']
-    schedules = sys.argv[1:] == ['--collection-schedules']
+    schedule_delete = sys.argv[1:] == ['--schedule-delete']
+    schedules = schedule_delete or sys.argv[1:] == ['--collection-schedules']
     source_delete = sys.argv[1:] == ['--source-delete']
     sources = schedules or source_delete or sys.argv[1:] == ['--collection-sources']
     targets = sources or sys.argv[1:] == ['--collection-targets']
@@ -249,6 +250,25 @@ def main():
                 isolated_goose('up-to', str(expected_version))
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
                 print('InformationSource DELETE migration 17 Down/Up: only DELETE removed/restored; existing INSERT/UPDATE grants retained and exercised; latest migration restored: passed', flush=True)
+            if schedule_delete:
+                isolated_goose('down-to', '18')
+                assert sql("SELECT has_table_privilege('watchbrief_api','app.collection_schedules','DELETE')") == 't'
+                isolated_goose('down')
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == '17'
+                assert sql("SELECT has_table_privilege('watchbrief_api','app.collection_schedules','DELETE')") == 'f'
+                for column in ('id', 'collection_id', 'cron_expression'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.collection_schedules','" + column + "','INSERT')") == 't'
+                for column in ('cron_expression', 'updated_at'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.collection_schedules','" + column + "','UPDATE')") == 't'
+                assert sql("SELECT has_table_privilege('watchbrief_api','app.information_sources','DELETE')") == 't'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; INSERT INTO app.collection_schedules(id,collection_id,cron_expression) SELECT '00000000000000000000109998',id,'0 7 * * *' FROM app.collections WHERE false; UPDATE app.collection_schedules SET cron_expression=cron_expression,updated_at=updated_at WHERE false; ROLLBACK;")
+                denial = subprocess.run(['docker', 'compose', 'exec', '-T', 'postgres', 'psql', '-X', '-qAt', '-U', 'postgres', '-d', 'watchbrief', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=sqlstate'], input='BEGIN; SET LOCAL ROLE watchbrief_api; DELETE FROM app.collection_schedules WHERE false; ROLLBACK;', text=True, capture_output=True, cwd=stage, env=environment)
+                assert denial.returncode != 0 and '42501' in denial.stderr
+                isolated_goose('up-to', '18')
+                sql('BEGIN; SET LOCAL ROLE watchbrief_api; DELETE FROM app.collection_schedules WHERE false; ROLLBACK;')
+                isolated_goose('up-to', str(expected_version))
+                assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
+                print('Schedule DELETE migration 18 Down/Up: DELETE only removed/restored, prior INSERT/UPDATE and source DELETE retained, latest restored: passed', flush=True)
             # Extend the normal constraint suite with DDL and role-management denials.
             for role in ('watchbrief_api', 'watchbrief_user_creator', 'watchbrief_password_resetter', 'watchbrief_migrator'):
                 statements = ['CREATE ROLE forbidden_verification;']
@@ -399,6 +419,10 @@ def main():
                     source_delete_history = {table: sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') for table in ('generation_jobs', 'generation_attempts', 'reports', 'report_target_results', 'report_facts', 'report_sources', 'fact_sources', 'report_source_failures')}
                 if schedules:
                     runpy.run_path(str(stage / 'scripts/verify-collection-schedules.py'))['verify'](request, sql, token, other_token, ids[logins[0]]['collection'])
+                schedule_delete_checks = None
+                if schedule_delete:
+                    schedule_delete_checks = runpy.run_path(str(stage / 'scripts/verify-schedule-delete.py'))['verify'](request, sql, token, other_token, logins[0])
+                    schedule_delete_history = {table: sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') for table in ('generation_jobs', 'generation_attempts', 'reports', 'report_target_results', 'report_facts', 'report_sources', 'fact_sources', 'report_source_failures')}
                 if markdown:
                     for index, login_id in enumerate(logins):
                         mid = ids[login_id]['markdown_report']
@@ -466,9 +490,12 @@ def main():
                 # Browser receives private generated fixtures through a mode-600 file.
                 fixture = stage / '.local/browser.json'
                 fixture.write_text(json.dumps(dict(login_id=logins[0], password=passwords[2], ids=ids[logins[0]],
-                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_source_delete=source_delete, source_delete=source_delete_checks, verify_schedules=schedules, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
+                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_source_delete=source_delete, source_delete=source_delete_checks, verify_schedules=schedules, verify_schedule_delete=schedule_delete, schedule_delete=schedule_delete_checks, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
                 print(run([node_binary, str(ROOT / 'scripts/verify-issue17-browser.mjs'), str(fixture)], timeout=420 if updating else 300), end='', flush=True)
                 tokens.extend(json.loads(fixture.read_text())['browser_tokens'])
+                if schedule_delete:
+                    assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in schedule_delete_history.items())
+                    print('Schedule deletion browser preserved complete generation/Report history: passed', flush=True)
                 if source_delete:
                     assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in source_delete_history.items())
                     print('Source deletion browser preserved complete generation and Report history: passed', flush=True)

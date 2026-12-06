@@ -171,3 +171,7 @@ cursorはサーバー値のまま再送し、解読/再生成/URL・storage永�
 候補一覧と選択履歴は直列に取得し、同じuseResource/AbortSignalと認証epochに従います。選択・route・認証・更新ごとに古い取得/ページ/cursorを破棄し、遅い前Collection応答を混ぜません。続き失敗時は既表示とcursorを保持して同じcursorを再試行します。APIの所有権確認が最終境界であり、削除/他者/不存在を同じ404にします。削除済み履歴は日付別画面に残ります。
 
 `make frontend-test` の応答注入試験とルート `make verify-collection-jobs` の実DB/Chromium試験を区別します。画面/API契約は[Collection別画面](../docs/画面仕様/Collection別の予定・結果一覧.md)と[Job API](../docs/API仕様/get-api-collection-generation-jobs.md)を参照してください。
+
+## 保存済みScheduleの削除（Issue #109）
+
+既存Schedule欄の削除操作は下書きだけを変更する。予定中は保存済みcronをテキスト表示し、取り消すと編集途中の式へ戻す。最後の全体保存・結果不明時の同key同本文再送・最新値からの再編集・認証/route/logout消去を既存composableで扱う。画面単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-schedule-delete`。[API](../docs/API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](../docs/画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)が契約の更新先。

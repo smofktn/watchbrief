@@ -282,3 +282,9 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 現在のDB整合性triggerはJob・Attempt・Reportの矛盾した成功/失敗組合せをcommitできないため、「Job=成功・Attempt=失敗・Reportあり」の不正行を使った分岐単独試験は行いません。保存可能な成功行と整合するfailed/running/queued行、成功Reportより新しい非成功Jobを試験し、この不正状態自体は未確認として扱います。
 
 契約は[ホームAPI](../docs/API仕様/get-api-home.md)、[ホーム画面](../docs/画面仕様/ホーム.md)、[保護URLとログイン復帰](../docs/画面仕様/保護URLとログイン復帰.md)を参照してください。
+
+## 保存済みScheduleの削除（Issue #109）
+
+既存PATCHへdelete_schedule_idを追加し、本人Collection所属・停止・全体版・要求記録を確認して、他の明示編集と同一transactionで削除する。旧成功追加/編集再送では復活させない。API契約は[更新API](../docs/API仕様/patch-api-collections.md#schedule削除への拡張issue-109)。必要なmigration18はcollection_schedules DELETEだけを付与し、Downで従来のINSERT/UPDATEや他機能権限を維持する。通常起動/配備への自動適用は追加しない。
+
+検証入口はルートの `make verify-schedule-delete`。既存Go/Node・Docker/Compose・goose・Chromiumが必要で、補助libsはBROWSER_LIBRARY_PATHを使用できる。使い捨てproject/空きport/架空データで権限Down/Up、旧要求互換・所属/認証/CSRF・混在一括保存とrollback、並列再送/競合、queued/runningを含む全履歴/Report・予定時刻保持、画面取消/再編集/応答破棄の正確な再試行、秘密非混入とcleanupを検証する。通常DBの稼働状態は読み取り比較だけを行い、migrationを適用しない。

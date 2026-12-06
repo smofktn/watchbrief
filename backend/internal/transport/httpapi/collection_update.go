@@ -97,7 +97,7 @@ func readCollectionUpdate(body []byte) (domain.CollectionUpdate, error) {
 		}
 		fields[name] = raw
 	}
-	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 5 || len(fields) > 10) {
+	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 5 || len(fields) > 11) {
 		return input, invalid
 	}
 	if json.Unmarshal(fields["version"], &input.Version) != nil || !domain.ValidCollectionVersion(input.Version) {
@@ -176,6 +176,14 @@ func readCollectionUpdate(body []byte) (domain.CollectionUpdate, error) {
 		}
 		input.DeleteSourceIDs = ids
 		delete(fields, "delete_source_ids")
+	}
+	if raw, exists := fields["delete_schedule_id"]; exists {
+		var id string
+		if json.Unmarshal(raw, &id) != nil || !domain.ValidIdentifier(id) {
+			return input, invalid
+		}
+		input.DeleteScheduleID = &id
+		delete(fields, "delete_schedule_id")
 	}
 	raw, err := json.Marshal(fields)
 	if err != nil {

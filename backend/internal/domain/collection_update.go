@@ -12,12 +12,13 @@ var ErrCollectionNotStopped = errors.New("collection must be stopped")
 
 type CollectionUpdate struct {
 	NewCollection
-	Version         string              `json:"version"`
-	Targets         []TargetChange      `json:"targets,omitempty"`
-	Sources         []SourceChange      `json:"sources,omitempty"`
-	Schedule        *ScheduleChange     `json:"schedule,omitempty"`
-	TargetOrder     *[]TargetOrderEntry `json:"target_order,omitempty"`
-	DeleteSourceIDs []string            `json:"delete_source_ids,omitempty"`
+	Version          string              `json:"version"`
+	Targets          []TargetChange      `json:"targets,omitempty"`
+	Sources          []SourceChange      `json:"sources,omitempty"`
+	Schedule         *ScheduleChange     `json:"schedule,omitempty"`
+	TargetOrder      *[]TargetOrderEntry `json:"target_order,omitempty"`
+	DeleteSourceIDs  []string            `json:"delete_source_ids,omitempty"`
+	DeleteScheduleID *string             `json:"delete_schedule_id,omitempty"`
 }
 
 // Decimal strings avoid loss of bigint precision in browser JSON.
@@ -119,6 +120,9 @@ func (input CollectionUpdate) Validate() error {
 			return ErrInvalidIdentifier
 		}
 		sourceIDs[sourceID] = true
+	}
+	if input.DeleteScheduleID != nil && (!ValidIdentifier(*input.DeleteScheduleID) || input.Schedule != nil) {
+		return ErrInvalidIdentifier
 	}
 	if input.Schedule != nil {
 		if input.Schedule.ID != nil && !ValidIdentifier(*input.Schedule.ID) {

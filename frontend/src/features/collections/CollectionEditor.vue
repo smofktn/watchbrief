@@ -8,7 +8,7 @@ import type { Collection } from './data'
 import { useCollectionEditing } from './useCollectionEditing'
 const props = defineProps<{ collection: DeepReadonly<Collection> }>()
 const emit = defineEmits<{ saved: []; cancel: [] }>()
-const { hasSchedule, targets, addTarget, moveTarget, toggleTarget, removeTarget, addSource, removeSource, deleteSource, form, fields, busy, uncertain, conflict, terminal, latest, message, submit, checkLatest, restart } = useCollectionEditing(props.collection, () => emit('saved'))
+const { hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addTarget, moveTarget, toggleTarget, removeTarget, addSource, removeSource, deleteSource, form, fields, busy, uncertain, conflict, terminal, latest, message, submit, checkLatest, restart } = useCollectionEditing(props.collection, () => emit('saved'))
 </script>
 <template>
   <section aria-labelledby="edit-title">
@@ -17,7 +17,7 @@ const { hasSchedule, targets, addTarget, moveTarget, toggleTarget, removeTarget,
     <form novalidate :aria-busy="busy" @submit.prevent="submit">
       <CollectionFields :form="form" :fields="fields" :disabled="busy || uncertain || conflict || terminal" />
       <TargetFields :targets="targets" :disabled="busy || uncertain || conflict || terminal" @add="addTarget" @remove="removeTarget" @move="moveTarget" @toggle="toggleTarget" @add-source="addSource" @remove-source="removeSource" @delete-source="deleteSource" />
-      <ScheduleFields :form="form" :fields="fields" :disabled="busy || uncertain || conflict || terminal" :existing="hasSchedule" />
+      <ScheduleFields :form="form" :fields="fields" :disabled="busy || uncertain || conflict || terminal" :existing="hasSchedule" :saved-cron="savedScheduleCron" :delete-pending="deleteSchedulePending" @toggle-delete="toggleScheduleDeletion" />
       <p v-if="message" role="alert">{{ message }}</p>
       <p v-if="busy" role="status">結果を確認しています。</p>
       <Button type="submit" :label="uncertain ? '同じ内容で再試行' : '保存'" :disabled="busy || conflict || terminal" />
