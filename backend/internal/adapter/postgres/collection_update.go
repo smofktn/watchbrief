@@ -269,6 +269,15 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 			}
 		}
 	}
+	if input.DeleteScheduleID != nil {
+		_, err := q.DeleteCollectionSchedule(ctx, generated.DeleteCollectionScheduleParams{ID: *input.DeleteScheduleID, CollectionID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return empty, domain.ErrResourceNotFound
+		}
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+	}
 	if q.RecordCollectionUpdate(ctx, generated.RecordCollectionUpdateParams{UserID: owner, RequestKey: key, CollectionID: pgtype.Text{String: id, Valid: true}, InputDigest: digest[:], ResultVersion: version}) != nil {
 		return empty, domain.ErrCollectionStore
 	}

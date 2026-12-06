@@ -66,6 +66,9 @@ RETURNING source.id;
 -- name: CollectionScheduleID :one
 SELECT id FROM app.collection_schedules WHERE collection_id = $1;
 
+-- name: DeleteCollectionSchedule :one
+DELETE FROM app.collection_schedules WHERE id = $1 AND collection_id = $2 RETURNING id;
+
 -- name: AppendCollectionSchedule :exec
 INSERT INTO app.collection_schedules(id, collection_id, cron_expression) VALUES ($1, $2, $3);
 

@@ -1501,6 +1501,71 @@ describe('Schedule integrated Collection editing', () => {
     expect(attempts[1].body).toBe(attempts[0].body)
     expect(attempts[1].headers).toEqual(attempts[0].headers)
   })
+  test('drafts Schedule deletion, restores the edited expression on undo, and deletes only on the combined save', async () => {
+    const schedule = { id: otherId, cron_expression: '0 7 * * *' }
+    let current: Omit<typeof collection, 'schedule'> & { schedule: typeof schedule | null } = { ...collection, schedule }
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); current = { ...current, version: '2', schedule: null }; return response({ id, version: '2' }) }
+      return response(current)
+    })
+    await click('編集')
+    await app.get('#schedule-cron').setValue('invalid draft')
+    await click('スケジュールを削除')
+    expect(app.text()).toContain('スケジュール削除予定（日本時間）：0 7 * * *')
+    expect(document.activeElement?.id).toBe('schedule-delete-undo')
+    expect(app.find('#schedule-cron').exists()).toBe(false)
+    expect(attempts).toHaveLength(0)
+    await click('スケジュールの削除予定を取り消す')
+    expect((app.get('#schedule-cron').element as HTMLInputElement).value).toBe('invalid draft')
+    expect(document.activeElement?.id).toBe('schedule-cron')
+    await click('スケジュールを削除')
+    await app.get('#collection-name').setValue('削除と同時に本体を保存')
+    await click('保存')
+    expect(JSON.parse(attempts[0]!.body as string)).toMatchObject({ name: '削除と同時に本体を保存', delete_schedule_id: otherId })
+    expect(JSON.parse(attempts[0]!.body as string).schedule).toBeUndefined()
+    expect(app.find('#edit-title').exists()).toBe(false)
+  })
+  test('Schedule deletion retry freezes and preserves the exact body and key, and logout clears it', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (path === '/api/logout') { return response(null, 204) }
+      if (options.method === 'PATCH') { attempts.push(options); return response({}, 500) }
+      return response({ ...collection, schedule: { id: otherId, cron_expression: '0 7 * * *' } })
+    })
+    await click('編集')
+    await click('スケジュールを削除')
+    await click('保存')
+    expect(app.findAll('fieldset').every(field => field.attributes('disabled') !== undefined)).toBe(true)
+    expect(app.text()).toContain('スケジュール削除予定')
+    await click('同じ内容で再試行')
+    expect(attempts).toHaveLength(2)
+    expect(attempts[1]!.body).toBe(attempts[0]!.body)
+    expect(attempts[1]!.headers).toEqual(attempts[0]!.headers)
+    await click('ログアウト')
+    expect(app.text()).not.toContain('スケジュール削除予定')
+  })
+  test('Schedule deletion conflict preserves the draft then rebases to no Schedule without stale deletion IDs', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return response({ error: { code: 'update_conflict' } }, 409) }
+      return response({ ...collection, version: attempts.length ? '2' : '1', schedule: attempts.length ? null : { id: otherId, cron_expression: '0 7 * * *' } })
+    })
+    await click('編集')
+    await click('スケジュールを削除')
+    await click('保存')
+    expect(app.text()).toContain('スケジュール削除予定')
+    await click('最新値を確認')
+    await click('最新値で編集し直す')
+    expect(app.text()).not.toContain('スケジュール削除予定')
+    expect((app.get('#schedule-cron').element as HTMLInputElement).value).toBe('')
+    await click('保存')
+    expect(JSON.parse(attempts[1]!.body as string).delete_schedule_id).toBeUndefined()
+    expect(JSON.parse(attempts[1]!.body as string).schedule).toBeUndefined()
+  })
   test('rejects empty existing Schedule and allows correction after definite 400', async () => {
     let calls = 0
     const { app } = await start(`/collections/${id}`, (path, options) => {
