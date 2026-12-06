@@ -210,3 +210,11 @@ InformationSourceのDELETEは現在設定だけに適用する。WatchTargetは�
 将来#19の共通契約：分・時・月はすべて一致。日または曜日の欄が*で始まる場合（*/nを含む）は日と曜日をAND、それ以外で両方指定時はOR。stepは各欄の範囲内でのみ進め、経過時間間隔ではない。[Vixie cronの一次資料](https://man.openbsd.org/man5/crontab.5)に沿う限定構文として、依存追加なしのGo/TS validatorと共通fixtureで検証する。#19の時刻計算実装はこの契約を再利用して検証する。
 
 例：`0 7 * * *` は毎日7時、`0 7,19 * * *` は毎日7時と19時。祝日除外なし。保存時にJobを作らず、既存scheduled_at/input_snapshot/Reportも変えない。Scheduleを含め本文合計1MiB、既存の対象20変更行・情報源20変更行を維持する。
+
+## Schedule削除への拡張（Issue #109）
+
+既存PATCH末尾に任意の `delete_schedule_id`（保存済みScheduleの正規ULID文字列）を追加する。省略は維持、null・空文字・不正形式は400。`schedule` と同時指定は追加/編集/IDの一致にかかわらず400とし、1件のScheduleへの相反する操作を拒否する。既存schedule:null/空cron拒否と本文1MiB制限は維持する。例：`"delete_schedule_id": "01ARZ3NDEKTSV4RRFFQ69G5FAX"`。
+
+所有者Collectionを読み、旧要求key/digest照合を停止・全体version・現在所属確認より先に行う。旧成功追加/編集の再送は元結果だけを返し、削除済み行を再作成しない。新規要求は本人lock namespace18・停止・版を確認し、Schedule IDとpath Collection IDの両方を条件にDELETEする。不存在/別Collection/他Userは同じ404。削除と他の明示編集・版1増加・要求記録は同一transaction、失敗は全rollback。
+
+正規化JSONの末尾omitemptyで旧payload/digestを保持する。migration18でAPIへcollection_schedules DELETEだけを付与し、DownはDELETEだけを戻す。queued/running Jobの存在では停止中の削除を拒否せず、全履歴・既存予定時刻と現在の対象/情報源を維持する。独立DELETE API・空欄による暗黙削除・Collection有効化・生成は追加しない。

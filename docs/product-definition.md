@@ -507,7 +507,7 @@ Issue #57では本文をテキスト表示した。現在の表示方法は[保�
 
 利用者から委任された上ペインの代理判断により、詳細の編集モードで日本時間のraw cron式を追加・編集し、本体・対象・情報源と最後に一括保存する。1 Collection最大1件、未設定の空欄はScheduleなしで保存できる。既存式を空にすると入力エラーとし、削除しない。入力例・構文エラーと下書き保持、全体版による競合・最新値比較・明示再編集・結果不明時の同一要求再試行を扱う。
 
-受理構文・空白・長さと将来#19との共通契約は[更新APIのSchedule契約](API仕様/patch-api-collections.md#schedule追加編集)を正とする。Schedule保存だけではCollectionは停止中のままで、Job生成・実行・AI・外部通信を始めない。作成済みJobの予定時刻・input_snapshot・Reportを変えない。削除・有効化・次回予定表示（#34）は後続。
+受理構文・空白・長さと将来#19との共通契約は[更新APIのSchedule契約](API仕様/patch-api-collections.md#schedule追加編集)を正とする。Schedule保存だけではCollectionは停止中のままで、Job生成・実行・AI・外部通信を始めない。作成済みJobの予定時刻・input_snapshot・Reportを変えない。Schedule削除はIssue #109、有効化・次回予定表示（#34）は後続。
 
 ## 保存済みReportの安全なMarkdown表示
 
@@ -538,3 +538,9 @@ HTMLは文字表示、画像は読込しないalt文字表示とし、埋込/外
 削除済みCollectionは選択候補・専用導線に含めず、削除後の履歴は既存の日付別一覧で閲覧する。Collection設定画面からReportへの導線は作らない。続き失敗時は既表示とcursorを保持して同じ境界から再試行する。切替・認証変化・route移動・logoutでは古いCollectionの一覧/cursorと遅延応答を破棄する。既存の成功Report一覧・詳細と日付別一覧を維持し、生成・外部取得・home・有効化・削除・並べ替えは含めない。
 
 URL・JSON・cursor等は[#90](https://github.com/smofktn/watchbrief/issues/90)の直接委任範囲を満たす通常の実装判断であり、利用者が各方式を個別選択したとは扱わない。[Collection別Job API](API仕様/get-api-collection-generation-jobs.md)と[画面仕様](画面仕様/Collection別の予定・結果一覧.md)を参照する。
+
+## 停止中CollectionのSchedule削除（Issue #109）
+
+保存済みScheduleは既存編集モードで削除予定にし、最後の保存で本体や他の配下変更と一括確定する。保存前取消で現在設定を保ち、停止中ならqueued/running Jobがあっても削除できる。既存cronの空欄を暗黙削除にはせず、明示操作とする。削除予定は取り消せる。未保存Scheduleは空欄に戻せば追加しない既存動作を維持する。
+
+失敗・競合・結果不明では削除予定と他の下書きを保持し、同一要求の再試行・最新値からの明示再編集を使う。削除後の古い成功追加/編集再送で復活させない。Collection・対象・情報源および作成済みJob/Attempt/Report/input_snapshot・予定時刻を維持する。Collection有効化/削除、対象削除、生成は別作業。具体方式は既存合意を具体化する通常設計判断として[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[編集画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。

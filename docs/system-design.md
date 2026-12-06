@@ -1145,3 +1145,7 @@ PATCHへ任意の `target_order` を加える。全保存済み対象はULID、�
 APIは既存owner lock namespace 18、request digest/replayの先行照合、Collection停止確認/version照合、同一transactionを再利用する。対象変更JSONでenabledを任意pointerとして扱い、省略とfalseを区別する。旧target/client_key/target_order/sources/scheduleの正規化JSON順とomitemptyを変えず、旧digest・成功replayを維持する。new id:nullには状態指定を許さず、既存INSERTのON設定を維持する。列UPDATE権限はmigration16でenabledだけ追加し、Downはenabledだけ戻す。version11の対象内容列とversion15の順序列の権限、所有/停止/全体版/原子性/履歴保護を維持する。
 
 全OFFは停止Collectionで許可するが、Collectionを有効化せず、Collection有効化時の有効対象/Schedule要件は変えない。ON/OFF切替だけでは配下情報源を変更/削除しない。同じPATCHで明示的に編集された情報源は既存どおり保存し、Job/Attempt/Report/input_snapshotは不変とする。migration履歴試験は機能版14/15/16の既知のdown/up境界だけを使い、各Up/Down検証後は現在のmigration一覧から算出したlatestへ `up-to` して復元する。[正本](product-definition.md#停止中collection内watchtargetのonoff-issue-103)・[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)・[画面](画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照する。
+
+## 保存済みSchedule削除（Issue #109）
+
+Frontendは既存編集のSchedule削除予定を下書きとして持ち、最後の一括PATCHだけで確定する。APIは既存owner lock・全体version・要求記録照合を再利用し、旧成功要求の再送で削除済みScheduleを復活させない。adapterは同じtransaction内でpath Collectionに属するScheduleだけを削除し、他の明示編集・版・要求記録まで一括確定する。Job/Attempt/Report/input_snapshot・予定時刻は不変。新API/依存・生成処理は追加しない。[通信契約](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。

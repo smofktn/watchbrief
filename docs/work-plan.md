@@ -250,3 +250,9 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 継続サイクル委任のもと窓口が既存正本の未完了範囲から選定した1件。親#18を最新mainへ同期し、親設計commitから子#103を分岐する。設計セルフレビュー→実装/隔離DB・Chromium試験→実装/試験セルフレビューと修正→必要再試験→Issue全体セルフレビュー→base=#18の子PRへ進める。窓口が子PRの親統合と親からmain向けPR/最新CI後の統合を担当し、実装担当はmerge/Issue状態変更をしない。これは本件の継続委任であり、未合意の新機能を自動採用する記録ではない。
 
 停止中Collectionの既存対象のON/OFFだけを既存PATCHの一括保存へ加える。省略時の状態保持、新規対象はON、既存順/lock/version/旧digest-replay/原子性を維持し、migration16でenabled列だけをUPDATE許可する。全OFFの停止中Collectionを許可するがCollection有効化要件は変えず、生成/削除は追加しない。ON/OFFだけではInformationSourceを変更せず、同じ要求で明示された情報源編集は既存契約どおり保存する。履歴は不変。migration14/15/16のUp/Down確認は固定latest番号に依存せず、各対象版の試験後に検出済み最新migrationへ戻す。[正本](product-definition.md#停止中collection内watchtargetのonoff-issue-103)、[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)、[画面](画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照する。
+
+## 停止中CollectionのSchedule削除（Issue #109）
+
+継続委任に従い正本の未完了範囲から選ぶ小作業。親#18へ必要設計を記録し子#109へ分け、設計レビュー→最小正常系→実装/試験レビューと修正・再試験→Issue全体レビュー→子PRの親統合→main向けPRの最新head CI成功後の統合を行う。唯一の編集者として1件ずつ進め、Issue状態変更・元AWSフォルダー編集・AWS/通常DB操作・新agent/pane/worktree追加は行わない。
+
+既存詳細の削除予定→全体保存→再表示を通し、最小DELETE権限Down/Up、所属/認証/CSRF、旧要求非復活、停止/version/lock/原子性・並列再送/競合/rollback、画面取消/失敗保持/再試行/最新値置換/認証消去、全履歴/秘密/通常DB状態不変とcleanupを隔離DB/Chromiumで確認する。Collection/Target削除、有効化・生成/外部取得は含めない。詳細は[正本](product-definition.md#停止中collectionのschedule削除issue-109)・[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)へ集約する。
