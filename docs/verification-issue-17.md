@@ -85,3 +85,7 @@ Chromiumでは削除予定/取消・logout・競合後の最新source集合へ�
 ## Schedule削除の追加検証（Issue #109）
 
 `make verify-schedule-delete` は既存の作成/本体/対象/情報源/Schedule追加編集回帰と、Schedule削除のAPI/Chromiumを逐次実行する。migration18 DELETEだけのDown/Up、旧要求非復活・認証/所属/CSRF・並列再送/競合/rollback、対応するqueued/running/succeeded Jobのsnapshotと全Report履歴保持、削除予定/取消/logout/最新値再編集・fetch境界での成功応答破棄と正確な再試行を検証する。通常DB状態不変、秘密非混入、専用環境除去まで確認する。実回線断やDB commit応答喪失の実証とは区別する。
+
+## WatchTarget削除の追加検証（Issue #112）
+
+`make verify-watch-target-delete` は既存の作成/本体/対象/情報源と情報源削除の回帰、対象削除のAPI/Chromiumを逐次実行する。19 DELETEのみのDown/Upと他権限維持、最大order対象の削除と新規追加・残存順序、明示source削除/CASCADE/他source編集・最後の対象削除、旧要求非復活・並列再送/競合/rollback、対応するqueued/running/succeeded snapshotと全Report履歴/ID保持、画面子下書き/取消/認証消去/最新値再編集・fetch境界の成功応答破棄と正確な再試行を検証する。最後に両suiteの全履歴、秘密非混入、通常DB状態不変とcleanupを照合する。

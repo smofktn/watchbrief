@@ -71,7 +71,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       fields.cron = scheduleChanged && !validCron(form.cron) ? form.cron === '' && hasSchedule.value ? '登録済みの式は空にできません。日本時間の5フィールドcron式を入力してください。' : '日本時間の5フィールドcron式を入力してください。' : ''
       const scheduleValid = !fields.cron
       const targetsValid = validateTargets(targets)
-      const allSources = targets.flatMap(target => target.sources).filter(source => !source.deletePending)
+      const allSources = targets.filter(target => !target.deletePending).flatMap(target => target.sources).filter(source => !source.deletePending)
       // Legacy stored values are preserved unless the user edits that source.
       for (const source of allSources) { source.error = ''; source.errorField = '' }
       const sourcesValid = validateSources(allSources.filter(source => sourceChanges([source], baseline).length > 0))
@@ -81,12 +81,13 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         return
       }
       const changes = targetChanges(targets, baseline)
-      if (changes.length > 20) {
-        message.value = '1回に保存できる対象の追加・変更は20行までです。変更を減らして保存してください。'
+      const deleteTargetIDs = targets.filter(target => target.deletePending && target.id !== null).map(target => target.id as string)
+      if (changes.length + deleteTargetIDs.length > 20) {
+        message.value = '1回に保存できる対象の追加・編集・削除は20行までです。変更を減らして保存してください。'
         return
       }
-      const sources = sourceChanges(targets.flatMap(target => target.sources), baseline)
-      const deleteSourceIDs = targets.flatMap(target => target.sources).filter(source => source.deletePending && source.id !== null).map(source => source.id as string)
+      const sources = sourceChanges(targets.filter(target => !target.deletePending).flatMap(target => target.sources), baseline)
+      const deleteSourceIDs = targets.filter(target => !target.deletePending).flatMap(target => target.sources).filter(source => source.deletePending && source.id !== null).map(source => source.id as string)
       if (sources.length + deleteSourceIDs.length > 20) {
         message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。変更を減らして保存してください。'
         return
@@ -97,7 +98,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         message.value = '保存を準備できません。詳細へ戻って再度お試しください。'
         return
       }
-      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}), ...(deleteSchedulePending.value ? { delete_schedule_id: baseline.schedule!.id } : {}) })
+      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}), ...(deleteSchedulePending.value ? { delete_schedule_id: baseline.schedule!.id } : {}), ...(deleteTargetIDs.length ? { delete_target_ids: deleteTargetIDs } : {}) })
       if (new TextEncoder().encode(payload).length > 1048576) {
         key = ''; payload = ''
         message.value = '保存する内容が大きすぎます。入力を減らしてください。'
@@ -182,8 +183,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   onScopeDispose(clear)
   const addTarget = async () => {
     if (busy.value || uncertain.value || conflict.value || terminal.value) { return }
-    if (targetChanges(targets, baseline).length >= 20) {
-      message.value = '1回に保存できる対象の追加・変更は20行までです。先に保存してください。'
+    if (targetChanges(targets, baseline).length + targets.filter(target => target.deletePending).length >= 20) {
+      message.value = '1回に保存できる対象の追加・編集・削除は20行までです。先に保存してください。'
       return
     }
     let clientKey: string
@@ -193,20 +194,21 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       message.value = '新しい対象を準備できません。詳細へ戻って再度お試しください。'
       return
     }
-    targets.push({ id: null, clientKey, name: '', instruction: '', enabled: true, error: '', sources: [] })
+    targets.push({ id: null, clientKey, name: '', instruction: '', enabled: true, deletePending: false, error: '', sources: [] })
     await nextTick()
     document.getElementById(`target-name-${targets.length - 1}`)?.focus()
   }
   const moveTarget = async (index: number, direction: -1 | 1) => {
     if (busy.value || uncertain.value || conflict.value || terminal.value) { return }
-    const next = index + direction
-    if (index < 0 || index >= targets.length || next < 0 || next >= targets.length) { return }
+    let next = index + direction
+    while (next >= 0 && next < targets.length && targets[next]!.deletePending) { next += direction }
+    if (targets[index]?.deletePending || index < 0 || index >= targets.length || next < 0 || next >= targets.length) { return }
     const [target] = targets.splice(index, 1)
     targets.splice(next, 0, target)
     await nextTick()
   }
   const toggleTarget = (index: number) => {
-    if (busy.value || uncertain.value || conflict.value || terminal.value || targets[index]?.id === null || !targets[index]) { return }
+    if (busy.value || uncertain.value || conflict.value || terminal.value || targets[index]?.id === null || !targets[index] || targets[index].deletePending) { return }
     targets[index].enabled = !targets[index].enabled
   }
   const removeTarget = async (index: number) => {
@@ -217,8 +219,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   }
   const addSource = async (index: number) => {
     const target = targets[index]
-    if (busy.value || uncertain.value || conflict.value || terminal.value || !target?.id) { return }
-    if (sourceChanges(targets.flatMap(item => item.sources), baseline).length + targets.flatMap(item => item.sources).filter(source => source.deletePending).length >= 20) {
+    if (busy.value || uncertain.value || conflict.value || terminal.value || !target?.id || target.deletePending) { return }
+    if (sourceChanges(targets.filter(target => !target.deletePending).flatMap(item => item.sources), baseline).length + targets.filter(target => !target.deletePending).flatMap(item => item.sources).filter(source => source.deletePending).length >= 20) {
       message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。先に保存してください。'
       return
     }
@@ -229,19 +231,19 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   }
   const removeSource = async (targetIndex: number, sourceIndex: number) => {
     const target = targets[targetIndex]
-    if (busy.value || uncertain.value || conflict.value || terminal.value || target?.sources[sourceIndex]?.id !== null) { return }
+    if (busy.value || uncertain.value || conflict.value || terminal.value || target?.sources[sourceIndex]?.id !== null || target.deletePending) { return }
     target.sources.splice(sourceIndex, 1)
     await nextTick()
     document.getElementById(`sources-title-${targetIndex}`)?.focus()
   }
   const deleteSource = async (targetIndex: number, sourceIndex: number) => {
     const source = targets[targetIndex]?.sources[sourceIndex]
-    if (busy.value || uncertain.value || conflict.value || terminal.value || !source) { return }
+    if (busy.value || uncertain.value || conflict.value || terminal.value || !source || targets[targetIndex]?.deletePending) { return }
     if (source.id === null) {
       await removeSource(targetIndex, sourceIndex)
       return
     }
-    const allSources = targets.flatMap(item => item.sources)
+    const allSources = targets.filter(target => !target.deletePending).flatMap(item => item.sources)
     const projectedSources = allSources.map(item => item === source ? { ...item, deletePending: !item.deletePending } : item)
     if (sourceChanges(projectedSources, baseline).length + projectedSources.filter(item => item.deletePending).length > 20) {
       message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。先に保存してください。'
@@ -253,6 +255,20 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(`sources-title-${targetIndex}`)?.focus()
   }
+  const deleteTarget = async (index: number) => {
+    const target = targets[index]
+    if (busy.value || uncertain.value || conflict.value || terminal.value || !target || target.id === null) { return }
+    const projected = targets.map(item => item === target ? { ...item, deletePending: !item.deletePending } : item)
+    if (targetChanges(projected, baseline).length + projected.filter(item => item.deletePending).length > 20) {
+      message.value = '1回に保存できる対象の追加・編集・削除は20行までです。変更を減らして保存してください。'
+      return
+    }
+    target.deletePending = !target.deletePending
+    target.error = ''
+    message.value = ''
+    await nextTick()
+    document.getElementById('targets-title')?.focus()
+  }
   const toggleScheduleDeletion = async () => {
     if (busy.value || uncertain.value || conflict.value || terminal.value || !baseline.schedule) { return }
     deleteSchedulePending.value = !deleteSchedulePending.value
@@ -261,5 +277,5 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(deleteSchedulePending.value ? 'schedule-delete-undo' : 'schedule-cron')?.focus()
   }
-  return { hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
+  return { deleteTarget, hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
 }

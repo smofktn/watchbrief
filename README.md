@@ -164,3 +164,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## 保存済みScheduleの削除（Issue #109）
 
 停止中Collectionの既存編集からScheduleを削除予定にし、最後に一括保存する。保存済みの式を空にする操作とは区別し、取消・競合時の入力保持・同一要求再試行を扱う。手順と検証は[Backend](backend/README.md#保存済みscheduleの削除issue-109)、操作は[編集画面](docs/画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。
+
+## 保存済みWatchTargetの削除（Issue #112）
+
+停止中Collectionの対象を削除予定にし、最後の一括保存で配下の現在情報源も連鎖削除する。取消で配下下書きを戻し、過去の生成/Report履歴は保持する。[Backend手順](backend/README.md#保存済みwatchtargetの削除issue-112)・[編集画面](docs/画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。
