@@ -1153,3 +1153,7 @@ Frontendは既存編集のSchedule削除予定を下書きとして持ち、最�
 ## 保存済みWatchTarget削除（Issue #112）
 
 Frontendは対象削除予定と配下下書きを保持し、最終PATCHでは削除対象を編集/source変更/完全順序から除く。APIは既存owner lock・要求記録・停止/全体版を再利用する。adapterは残存順序集合を確認し、明示source削除と対象DELETE/CASCADEを他の明示編集より先に行う。削除された対象のdisplay_order最大値が新規追加を妨げないようにする。全変更/版/要求記録を同一transactionで確定し、旧成功要求の再送で復活させない。Job等の全履歴と履歴IDは不変。[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。
+
+## Collection状態保存（Issue #115）
+
+Frontendの既存編集に保存予定enabledと編集元のON状態を持つ。OFF中は既存設定payloadへ任意状態を含め、ON中は状態/版だけを送って通常項目を無効化する。API parserは完全な通常要求と2項目の状態専用形を区別し、domainへ内部マーカーを渡す。usecaseの旧正規化digestを保ち、adapterは既存本人lock/要求記録→版/現在状態→同一transaction内のON条件と状態更新を扱う。通常設定の保存では全変更後の集合を検査し、状態更新で版を二重に増やさない。Job等と前回成功時刻は不変。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。

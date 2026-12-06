@@ -228,3 +228,13 @@ target_order指定時は削除後に残す全保存済みIDと新規client key�
 既存本人lock namespace18、要求記録照合→停止/全体版→現在所属・順序を確認し、明示source削除→所属限定対象DELETE/CASCADE→残存対象/新規対象・source等の明示編集/最終順→版/要求記録を同一transactionで確定する。対象とpath Collection IDの両条件を必須にし、他者/別Collection/不存在は同じ404。順序は残存集合で判定し、削除行の大きなdisplay_orderを新規追加へ引き継がない。旧成功追加/編集/並べ替えの再送は元結果だけを返し、削除後に復活させない。どの失敗も全rollback。
 
 migration19はwatch_targets DELETEだけを付与し、Downもその権限だけを戻す。停止中ならqueued/running Jobがあっても削除可能。対象削除だけではCollection/Scheduleを削除せず、他の明示変更がない設定と全生成/Report履歴・履歴ID/本文を維持する。独立DELETE API・確認dialog・Collection有効化/削除・生成は追加しない。
+
+## Collection状態への拡張（Issue #115）
+
+同じPATCHで二つの要求形を扱う。既存の本体5必須項目＋配下変更へ任意 `enabled` JSON booleanを加える通常要求と、`{"version":"1","enabled":false}` の2項目だけの状態専用要求である。enabledの省略は維持、null/文字列/数値は400。状態専用形へ他項目を加える場合は既存本体5項目も必要で、部分的な通常要求にはしない。未知/重複/不正JSONと1MiB制限を維持する。
+
+状態専用要求はON/OFFどちらの現在状態でも使い、通常設定を読んで書き戻すことなく状態・版/更新日時・要求記録だけを保存する。通常要求は従来どおり現在OFFの場合だけ許可し、同じtransactionで本体/配下変更後に任意状態を反映する。現在ONの通常要求はenabled:falseを付けても409 collection_not_stoppedとし、まず状態専用要求でOFFを確定する。新しい要求は同値状態でも全体版を1だけ増加する。
+
+enabled:trueでは保存後の現在設定にON対象とScheduleが各1件あることを同じtransactionで検査する。不足時は409 collection_not_readyで全rollbackし、下書き修正が可能な確定拒否として扱う。未変更の旧値を正規化/修復する追加条件は設けず、新規/変更cron等の既存検証は維持する。falseではON条件を求めない。状態切替も既存owner lock namespace18・全体version・要求記録を共有し、key/digest照合を現在状態/版/ON条件より先に行う。旧成功状態要求の再送で再切替/再更新をせず、元id/result_versionだけを返す。
+
+正規化の末尾にomitemptyのenabledと、状態専用形を区別する内部state_onlyマーカーを追加し、旧要求のJSON順/digestを保つ。state_onlyはwireでは受け付けない。所属404・認証/CSRF・update_conflict/update_request_conflict・結果不明の同key同本文再送は既存契約を使う。migration20はcollections.enabled列UPDATEだけを付与し、Downで同列だけを戻す。新要求表・Job生成・前回成功時刻更新・次回時刻計算は追加しない。

@@ -179,3 +179,7 @@ Collection削除APIはまだ存在しない。将来追加する場合は同じo
 ## 保存済みWatchTarget削除（Issue #112）
 
 既存PATCH末尾へomitemptyのdelete_target_idsを追加し旧digest/replayを保つ。完全target_orderは残存対象＋新規行とし、配下source明示削除→所属限定対象DELETE/CASCADEを先行させ、既存の対象追加/編集/並べ替え・source/Schedule変更・版/要求記録を同じtransactionで確定する。migration19は対象DELETEだけを追加。Vueの既存下書きへ削除予定を加え、配下入力保持・取消・最新値置換・認証/route消去を共用する。runtime/依存・即時保存APIは追加しない。[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。
+
+## Collection状態保存（Issue #115）
+
+既存PATCH・Vue編集composable・Go usecase/adapter・SQL+sqlcを再利用する。通常要求の任意enabledと最小2項目の状態専用形を区別し、正規化末尾のenabled/state_only omitemptyで旧digest/replayを保持する。state_onlyは内部の形識別でwireへ露出しない。新要求表/別API/依存は追加しない。migration20はenabled列UPDATEだけを追加し、同じowner lock/全体版transactionでON条件と1版増加・要求記録を確定する。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
