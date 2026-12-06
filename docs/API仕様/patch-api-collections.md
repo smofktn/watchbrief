@@ -4,7 +4,7 @@
 
 版番号と更新要求番号で、先行更新との競合と応答喪失後の再試行を区別する方式に合意した。`PATCH /api/collections/{ULID}` は停止中Collectionの名前・任意の調査方針・初回確認期間を一体として変更する。#78で任意のWatchTarget変更を同じ保存へ追加した。以下の厳密JSON・版の物理型・エラーコード・保存構造は、合意を具体化する実装判断である。
 
-認証・CSRFは[共通API仕様](README.md)に従う。所有者はセッションから決め、他Userと不存在は本文も同じ404とする。対象の追加・名前と補足指示の編集は本APIで扱う。情報源の追加・編集は末尾の#80拡張で扱う。削除・ON/OFF操作・有効化・並べ替えは追加しない。
+認証・CSRFは[共通API仕様](README.md)に従う。所有者はセッションから決め、他Userと不存在は本文も同じ404とする。対象の追加・名前と補足指示の編集は本APIで扱う。情報源の追加・編集は#80、WatchTargetのON/OFF・並べ替え・保存済み情報源削除は各後段の拡張で扱う。Collection有効化は追加しない。
 
 ## 要求
 
@@ -172,11 +172,34 @@ target_orderは現在の全保存済みIDと新規client_keyを漏れなく一�
 
 表示名と補足指示は対象と同じUnicodeコードポイント・空白保持・NUL拒否条件で200/10,000文字。URLは[正本の入力条件](../product-definition.md#停止中collectionの情報源追加編集issue-18)に従い、Go net/urlの解析に加えて絶対HTTP/HTTPS・authority構文・ASCIIホスト・ポート・不正%・空白等を検証する。URLをtrim/正規化せず保存する。userinfoを構文で拒否するが、クエリやパスに埋め込まれた秘密の意味判定は行わない。画面では認証情報を含めない入力を案内する。名前の大文字小文字・末尾スラッシュ等も維持し、重複を許可する。ページ取得・DNS照会を行わない。
 
-情報源は1要求20変更行、対象は従来の20変更行、本文は合計1MiB。sourcesをtargetsの後にomitemptyでdigest固定構造へ追加し、sourcesなしの本体/対象要求のdigestバイト列を維持する。配列順を含む同一本文・番号で再試行する。保存済み要求の照合は状態/版/配下所属の再更新より先に行い、後続更新後の旧成功要求は元結果を返すだけとする。
+情報源の追加/編集/削除は1要求あたり合計20変更行、対象は従来の20変更行、本文は合計1MiB。削除は#106の任意delete_source_idsで指定し、未指定/空は維持。sourcesをtargetsの後にomitemptyでdigest固定構造へ追加し、sourcesなしの本体/対象要求のdigestバイト列を維持する。配列順を含む同一本文・番号で再試行する。保存済み要求の照合は状態/版/配下所属の再更新より先に行い、後続更新後の旧成功要求は元結果を返すだけとする。
 
 本人単位transaction advisory lockを共有し、本体条件付き更新・対象変更・情報源追加/編集・全体版1増加・要求記録を同一transactionで保存する。情報源編集だけでも全体版を増やし、旧本体/対象要求からの古い版保存は409とする。どの段階の失敗も全rollback。成功応答・認証/CSRF・所有者404・競合/結果不明/再試行契約は既存と同じ。履歴・snapshot・要求記録の過去digestは変更しない。
 
 解析資料：[Go net/url](https://pkg.go.dev/net/url#Parse)、[URLのユーザー名](https://developer.mozilla.org/en-US/docs/Web/API/URL/username)。これらのパーサーを使うだけで入力条件やSSRFを保証するものではない。
+
+## 情報源削除への拡張（Issue #106）
+
+既存 `PATCH /api/collections/{ULID}` に任意の `delete_source_ids` 配列を追加する。要素は保存済みInformationSourceの正規ULID文字列。省略または空配列は変更なし、null・不正/重複IDは `400 invalid_request` とし、sources配列からの未送信行削除はしない。
+
+`delete_source_ids` はsourcesの追加/編集と同じ保存単位で処理する。source変更（sources行と削除ID）の合計を従来の1要求20変更行以内、targets変更を別に20行以内、本文1MiB以下に保つ。IDは一つの要求で重複できず、同一IDをsources編集行と削除配列へ同時に指定した場合は400。対象間移動は禁止。delete_source_idsに対象WatchTarget IDは送らない。IDから情報源の親WatchTargetを解決し、その親がpathの本人Collection配下なら、そのCollection内のどのWatchTargetに属する情報源も削除できる。情報源/親WatchTargetが不存在、path Collection外または他User所有なら同じ404とする。情報源の親移動は引き続き禁止する。
+
+要求記録の同一key/digest照合は現在のCollection状態/版/情報源所属確認より先に行う。旧成功の追加/編集要求再送は保存済み結果だけを返し、その要求で情報源を再作成・更新しない。削除後に古い成功要求を再送しても現在の設定を戻さない。新しい要求では停止状態・全体版・所属を検証し、本体・対象状態/順序・source追加/編集/削除・Schedule・version増加・request記録を同じowner lock namespace 18のtransactionで確定する。どの処理段階の失敗も全rollback。保存成功後の応答喪失は同一key・同一本文の再送で解決し、下書きは結果不明/競合中に保持する。
+
+InformationSourceのDELETEは現在設定だけに適用する。WatchTargetは残し、GenerationJob/Attempt/Report/input_snapshotと履歴内source_id・名称・URL・本文は変更せず保持する。現在information_sourcesと履歴source_idに外部キーを追加しない。停止中Collectionであればqueued/running Jobの存在を理由に配下source削除を拒否しない。DELETE権限はmigration17でinformation_sourcesだけに追加し、Downではその権限だけを戻す。即時DELETE API、確認dialog、Collection/WatchTarget/Schedule削除、生成/外部取得は追加しない。
+
+例：
+
+```json
+{
+  "name": "架空コレクション",
+  "research_instruction": "",
+  "initial_lookback_mode": "ai",
+  "initial_lookback_days": null,
+  "version": "8",
+  "delete_source_ids": ["01ARZ3NDEKTSV4RRFFQ69G5FAX"]
+}
+```
 
 ## Schedule追加・編集
 

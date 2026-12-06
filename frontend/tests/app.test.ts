@@ -1215,6 +1215,90 @@ describe('Collection and target atomic editing', () => {
     expect(app.find('#edit-title').exists()).toBe(false)
     expect(app.findAll('.collection-settings article section h4').map(node => node.text())).toEqual(['対象B（ON）', '対象A（OFF）', 'ON固定の新規（ON）'])
   })
+
+  test('deletes a saved source only on the combined save and preserves the Target when it becomes empty', async () => {
+    const source = { id: collectionID2, watch_target_id: otherId, name: '削除するsource', url: 'https://example.com/source', instruction: '' }
+    const target = { ...existing, id: otherId, name: 'sourceを持つ対象', sources: [source] }
+    let current = { ...collection, targets: [target] }
+    let sent: RequestInit | undefined
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') {
+        sent = options
+        const body = JSON.parse(options.body as string)
+        current = { ...current, version: '2', targets: [{ ...target, sources: target.sources.filter(item => !body.delete_source_ids?.includes(item.id)) }] }
+        return response({ id, version: '2' })
+      }
+      return response(current)
+    })
+    await click('編集')
+    await click('情報源を削除')
+    expect(app.text()).toContain('削除予定')
+    expect(app.text()).toContain('削除するsource：https://example.com/source')
+    expect(app.text()).toContain('保存完了まで変わりません')
+    await click('削除予定を取り消す')
+    expect(app.find('button[aria-label="情報源を削除"]').exists()).toBe(true)
+    await click('情報源を削除')
+    await click('保存')
+    const payload = JSON.parse(sent!.body as string)
+    expect(payload.delete_source_ids).toEqual([source.id])
+    expect(payload.sources).toBeUndefined()
+    expect(current.targets).toHaveLength(1)
+    expect(current.targets[0].sources).toHaveLength(0)
+    expect(app.text()).toContain('登録情報源はありません。')
+    expect(app.text()).toContain('sourceを持つ対象')
+  })
+
+  test('rebasing source deletion onto latest values drops already deleted IDs and pending deletions', async () => {
+    const source = { id: collectionID2, watch_target_id: otherId, name: '別タブで削除されるsource', url: 'https://example.com/source', instruction: '' }
+    const target = { ...existing, id: otherId, name: '対象', sources: [source] }
+    const latest = { ...collection, version: '2', targets: [{ ...target, sources: [] }] }
+    let sent: RequestInit | undefined
+    let patchCount = 0
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') {
+        sent = options
+        patchCount += 1
+        return patchCount === 1 ? response({ error: { code: 'update_conflict' } }, 409) : response({ id, version: '3' })
+      }
+      if (path === `/api/collections/${id}` && patchCount > 0) { return response(latest) }
+      return response({ ...collection, targets: [target] })
+    })
+    await click('編集')
+    await click('情報源を削除')
+    await click('保存')
+    await click('最新値を確認')
+    await flushPromises()
+    expect(app.text()).toContain('登録情報源はありません。')
+    await click('最新値で編集し直す')
+    expect(app.findAll('input[id^="source-name-"]')).toHaveLength(0)
+    expect(app.text()).not.toContain('別タブで削除されるsource')
+    await app.get('#collection-name').setValue('最新値からの編集')
+    await click('保存')
+    const payload = JSON.parse(sent!.body as string)
+    expect(payload.delete_source_ids).toBeUndefined()
+    expect(payload.sources).toBeUndefined()
+  })
+
+  test('source edit replacement by deletion keeps the 20-row budget while a 21st source deletion is blocked', async () => {
+    const sources = Array.from({ length: 21 }, (_, index) => ({ id: `01ARZ3NDEKTSV4RRFFQ69G5${index.toString(16).toUpperCase().padStart(3, '0')}`, watch_target_id: otherId, name: `情報源${index}`, url: `https://example.com/${index}`, instruction: '' }))
+    const target = { ...existing, id: otherId, sources }
+    const { app } = await start(`/collections/${id}`, path => path === '/api/me' ? me() : response({ ...collection, targets: [target] }))
+    await click('編集')
+    const nameInputs = app.findAll('input[id^="source-name-"]')
+    for (const input of nameInputs.slice(0, 20)) {
+      await input.setValue(`${(input.element as HTMLInputElement).value}編集`)
+    }
+    const sourceRows = app.findAll('section[aria-labelledby^="sources-title-"] > fieldset')
+    await sourceRows[0]!.find('button[aria-label="情報源を削除"]').trigger('click')
+    await flushPromises()
+    expect(sourceRows[0]!.text()).toContain('削除予定')
+    await sourceRows[20]!.find('button[aria-label="情報源を削除"]').trigger('click')
+    await flushPromises()
+    expect(app.text()).toContain('追加・編集・削除は合計20行まで')
+    expect(sourceRows[20]!.text()).not.toContain('削除予定')
+  })
   test('target retry retains exact payload and key; all fields freeze; conflict compares and resets whole draft', async () => {
     const attempts: RequestInit[] = []
     let reads = 0
@@ -1375,7 +1459,7 @@ test('source change count spans all targets and does not cap registration count'
   for (const name of app.findAll('input[id^="source-name-"]')) { await name.setValue('変更') }
   await click('保存')
   expect(attempts).toHaveLength(0)
-  expect(app.text()).toContain('情報源の追加・変更は20行まで')
+  expect(app.text()).toContain('情報源の追加・編集・削除は合計20行まで')
   await app.findAll('input[id^="source-name-"]')[20].setValue('情報源')
   await click('保存')
   expect(JSON.parse(attempts[0].body as string).sources).toHaveLength(20)

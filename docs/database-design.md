@@ -442,9 +442,15 @@ API要求は既存PATCHの任意 `target_order` に、保存済み対象の `{id
 
 ## 情報源追加・編集（Issue #18）
 
-既存information_sourcesの列/外部キー/索引を使用し、追加migrationでAPIへ必要列INSERT(id,watch_target_id,name,url,instruction)とUPDATE(name,url,instruction,updated_at)だけを付与する。DELETE・親ID/ID変更の権限は付与しない。旧migration・既存データ・過去要求は変更しない。所属検証はCollection→対象→情報源の条件を持つSQLで行う。本体・対象・情報源・全体版・更新要求は既存本人単位lockの同一transactionで確定する。通常起動/配備へのmigration自動適用は追加しない。
+既存information_sourcesの列/外部キー/索引を使用し、migration 12でAPIへ必要列INSERT(id,watch_target_id,name,url,instruction)とUPDATE(name,url,instruction,updated_at)を付与する。DELETEはIssue #106のmigration 17で追加する。親ID/ID変更の権限は付与せず、旧migration・既存データ・過去要求は変更しない。所属検証はCollection→対象→情報源の条件を持つSQLで行う。本体・対象・情報源・全体版・更新要求は既存本人単位lockの同一transactionで確定する。通常起動/配備へのmigration自動適用は追加しない。
 
 入力・保存契約は[正本](product-definition.md#停止中collectionの情報源追加編集issue-18)と[更新API](API仕様/patch-api-collections.md#情報源追加編集への拡張issue-18)を参照する。
+
+## 保存済み情報源削除（Issue #106）
+
+新しい列・表・外部キー・索引は追加しない。既存 `information_sources` に対してmigration17で `watchbrief_api` へDELETEだけを許可する。DownはDELETE権限だけを取り消し、migration12のINSERT/UPDATE、migration15のdisplay_order、migration16のenabled権限は維持する。所有者/親の認可はAPI queryで行い、DML対象もWatchTarget→Collectionの所属を含めて限定する。
+
+既存Collection/WatchTargetからinformation_sourcesへのCASCADE関係は維持する。Report側の `source_id` はtext履歴値で、`information_sources.id` を参照する外部キーではない。この非連結を維持する。削除時も履歴表（GenerationJob/Attempt/Report/input_snapshotとReport配下のsource_id/名称/URL/本文を含む）は全て不変とする。現在設定の明示変更、Collection版増加、要求記録だけを既存の一括保存transaction内で確定する。
 
 ## Schedule一括保存への拡張
 

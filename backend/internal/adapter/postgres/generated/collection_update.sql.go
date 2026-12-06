@@ -198,6 +198,25 @@ func (q *Queries) CollectionUpdateState(ctx context.Context, arg CollectionUpdat
 	return i, err
 }
 
+const deleteCollectionSource = `-- name: DeleteCollectionSource :one
+DELETE FROM app.information_sources AS source
+USING app.watch_targets AS target
+WHERE source.id = $1 AND source.watch_target_id = target.id AND target.collection_id = $2
+RETURNING source.id
+`
+
+type DeleteCollectionSourceParams struct {
+	ID           string
+	CollectionID string
+}
+
+func (q *Queries) DeleteCollectionSource(ctx context.Context, arg DeleteCollectionSourceParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteCollectionSource, arg.ID, arg.CollectionID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const recordCollectionUpdate = `-- name: RecordCollectionUpdate :exec
 INSERT INTO app.collection_update_requests(user_id, request_key, collection_id, input_digest, result_version)
 VALUES ($1, $2, $3, $4, $5)

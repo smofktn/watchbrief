@@ -230,6 +230,30 @@ func TestSourceDigestBindingAndTargetCompatibility(t *testing.T) {
 	}
 }
 
+func TestDeleteSourceDigestAppendsWithoutChangingLegacyPayload(t *testing.T) {
+	const collectionID = "01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	const sourceID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const requestKey = "10112233-4455-4677-8899-aabbccddeeff"
+	input := domain.CollectionUpdate{NewCollection: domain.NewCollection{Name: "架空", InitialLookbackMode: "ai"}, Version: "1"}
+	store := &updateStoreStub{}
+	uc := UpdateCollection{Store: store}
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, input); err != nil {
+		t.Fatal(err)
+	}
+	legacy := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"}`))
+	if store.digest != legacy {
+		t.Fatal("legacy digest changed when deletion field was omitted")
+	}
+	input.DeleteSourceIDs = []string{sourceID}
+	if _, err := uc.Update(context.Background(), [32]byte{}, collectionID, requestKey, input); err != nil {
+		t.Fatal(err)
+	}
+	expected := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAX","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","delete_source_ids":["01ARZ3NDEKTSV4RRFFQ69G5FAV"]}`))
+	if store.digest != expected {
+		t.Fatal("delete_source_ids did not append canonically to the request digest")
+	}
+}
+
 func TestScheduleDigestAndValidation(t *testing.T) {
 	id := "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	const key = "00112233-4455-4677-8899-aabbccddeeff"

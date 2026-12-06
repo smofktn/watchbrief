@@ -245,3 +245,23 @@ func TestScheduleChangeStrictJSON(t *testing.T) {
 		t.Fatal("schedule not preserved")
 	}
 }
+
+func TestDeleteSourceIDsStrictJSON(t *testing.T) {
+	base := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"`
+	for _, value := range []string{`null`, `"id"`, `[1]`, `[null]`, `["bad"]`, `["01ARZ3NDEKTSV4RRFFQ69G5FAV","01ARZ3NDEKTSV4RRFFQ69G5FAV"]`} {
+		input, err := readCollectionUpdate([]byte(base + `,"delete_source_ids":` + value + `}`))
+		if err != nil {
+			continue
+		}
+		if input.Validate() == nil {
+			t.Fatalf("accepted malformed delete_source_ids %s", value)
+		}
+	}
+	input, err := readCollectionUpdate([]byte(base + `,"delete_source_ids":["01ARZ3NDEKTSV4RRFFQ69G5FAV"]}`))
+	if err != nil || len(input.DeleteSourceIDs) != 1 {
+		t.Fatalf("valid delete_source_ids not parsed: %#v, %v", input.DeleteSourceIDs, err)
+	}
+	if _, err := readCollectionUpdate([]byte(base + `,"delete_source_ids":[],"delete_source_ids":[]}`)); err == nil {
+		t.Fatal("duplicate root delete_source_ids accepted")
+	}
+}

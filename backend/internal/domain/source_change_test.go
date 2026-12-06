@@ -55,3 +55,35 @@ func TestSourceChangesValidation(t *testing.T) {
 		t.Fatal("20 rejected")
 	}
 }
+
+func TestDeleteSourceIDsValidation(t *testing.T) {
+	const sourceID = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	valid := CollectionUpdate{NewCollection: NewCollection{Name: "架空", InitialLookbackMode: "ai"}, Version: "1", DeleteSourceIDs: []string{sourceID}}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("valid deletion rejected: %v", err)
+	}
+	for _, ids := range [][]string{{sourceID, sourceID}, {"invalid"}} {
+		input := valid
+		input.DeleteSourceIDs = ids
+		if input.Validate() == nil {
+			t.Fatalf("invalid deletion IDs accepted: %#v", ids)
+		}
+	}
+	input := valid
+	input.Sources = make([]SourceChange, 20)
+	for i := range input.Sources {
+		input.Sources[i] = SourceChange{WatchTargetID: "01ARZ3NDEKTSV4RRFFQ69G5FAW", Name: "架空", URL: "https://example.com"}
+	}
+	if input.Validate() == nil {
+		t.Fatal("source edits plus deletions exceeded the shared 20-change limit but were accepted")
+	}
+	input.Sources = input.Sources[:19]
+	if input.Validate() != nil {
+		t.Fatal("20 combined source changes were rejected")
+	}
+	editID := sourceID
+	input.Sources[0].ID = &editID
+	if input.Validate() == nil {
+		t.Fatal("same source was edited and deleted in one request")
+	}
+}

@@ -111,7 +111,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 
 停止中Collection詳細の編集で、保存済み対象の情報源を追加・編集し、本体/対象とまとめて保存する。新規対象には保存後に情報源を追加する。URLは検証・保存・テキスト表示だけを行い、外部アクセスや正規化・重複検査・削除は行わない。契約は[更新API](docs/API仕様/patch-api-collections.md)を参照。
 
-検証入口はルートの `make verify-collection-sources`。使い捨てCompose project/架空データでmigration 9→10→11→12と再適用、旧要求digest/再送、原子的保存・所属/CSRF・URL/上限・競合/rollback・履歴不変、Chromiumを検証する。goose版12は情報源の必要列権限のみ追加し、通常DB/本番/EC2には適用しない。通常起動/配備への自動migrationも追加しない。
+検証入口はルートの `make verify-collection-sources` と `make verify-collection-source-delete`。後者は使い捨てCompose project/架空データでmigration 17 Down/Up権限、旧要求digest/再送、停止中のqueued/runningを含む履歴保持、原子的削除・所属/上限・競合/rollback、Report GET同値、Chromiumの取消/再編集/結果不明再試行を検証する。goose版17は情報源のDELETEだけを追加し、DownはDELETEだけを戻す。通常DB/本番/EC2には適用せず、通常起動/配備への自動migrationも追加しない。
 
 ### Scheduleの一括保存（Issue #82）
 

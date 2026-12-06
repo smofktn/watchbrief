@@ -72,6 +72,12 @@ APIには既存の分類済みラベルを残す。実DB停止中の設定・Rep
 
 `make verify-collection-update` は既存隔離runnerで作成回帰に加えて更新・並行競合・原子的保存・再試行・履歴不変とChromiumを検証する。通常DBの状態を維持し、migrationを自動起動へ追加しない。前提・確認範囲・応答喪失の注入位置は[Backend手順](../backend/README.md#collection本体の編集issue-74)を参照する。APIの版10が必要で、既存DBへの明示適用は隔離検証とは別の操作とする。
 
+## 保存済み情報源削除の追加検証（Issue #106）
+
+`make verify-collection-source-delete` は既存の作成・本体/対象/情報源編集の回帰に加え、migration17のDELETE権限Down/Up、所属と認証/CSRF、混在一括保存、失敗後の全rollback、同key並列再送と別key競合を使い捨てDBで検証する。queued/running/succeeded Jobのsnapshotと保存済みReportに同じsource IDを配置し、最後の情報源削除後もTarget状態と全履歴を維持すること、古い成功追加/編集の再送で復活しないことを確認する。
+
+Chromiumでは削除予定/取消・logout・競合後の最新source集合への再編集・最後の1件削除・実保存後の応答破棄と同一本文/要求番号の再試行を扱う。応答破棄はfetch境界での注入であり、実回線断を意味しない。終了時に履歴全体の比較、ログへの秘密非混入、通常DBの稼働状態不変、専用環境除去を確認する。具体契約は[更新API](API仕様/patch-api-collections.md#情報源削除への拡張issue-106)・[編集画面](画面仕様/コレクション本体の編集.md#保存済み情報源削除issue-106)を参照する。
+
 ## 一括起動の監督処理の検証
 
 `make verify-dev` は使い捨ての偽サービスと実際のOSプロセスで、DB待機後の起動、Ctrl+C/TERM、DB起動失敗、片方の終了時の全アプリ停止、孫プロセスの待受終了、多重起動拒否とロック再利用を確認する。通常DB・Dockerを使わず、実API/画面との接続確認とは区別する。監督処理は `.local/dev.lock` のflockで同じ作業フォルダーの一括起動を1つに制限する。終了時は最大12秒待ってから残る子プロセスを強制終了する。SIGKILLやOS停止時の後始末までは保証しない。
