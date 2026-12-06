@@ -57,6 +57,12 @@ UPDATE app.information_sources SET name = $3, url = $4, instruction = $5, update
 WHERE id = $1 AND watch_target_id = $2
 RETURNING id;
 
+-- name: DeleteCollectionSource :one
+DELETE FROM app.information_sources AS source
+USING app.watch_targets AS target
+WHERE source.id = $1 AND source.watch_target_id = target.id AND target.collection_id = $2
+RETURNING source.id;
+
 -- name: CollectionScheduleID :one
 SELECT id FROM app.collection_schedules WHERE collection_id = $1;
 

@@ -65,7 +65,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       fields.cron = scheduleChanged && !validCron(form.cron) ? form.cron === '' && hasSchedule.value ? '登録済みの式は空にできません。日本時間の5フィールドcron式を入力してください。' : '日本時間の5フィールドcron式を入力してください。' : ''
       const scheduleValid = !fields.cron
       const targetsValid = validateTargets(targets)
-      const allSources = targets.flatMap(target => target.sources)
+      const allSources = targets.flatMap(target => target.sources).filter(source => !source.deletePending)
       // Legacy stored values are preserved unless the user edits that source.
       for (const source of allSources) { source.error = ''; source.errorField = '' }
       const sourcesValid = validateSources(allSources.filter(source => sourceChanges([source], baseline).length > 0))
@@ -80,8 +80,9 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         return
       }
       const sources = sourceChanges(targets.flatMap(target => target.sources), baseline)
-      if (sources.length > 20) {
-        message.value = '1回に保存できる情報源の追加・変更は20行までです。変更を減らして保存してください。'
+      const deleteSourceIDs = targets.flatMap(target => target.sources).filter(source => source.deletePending && source.id !== null).map(source => source.id as string)
+      if (sources.length + deleteSourceIDs.length > 20) {
+        message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。変更を減らして保存してください。'
         return
       }
       try {
@@ -90,7 +91,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         message.value = '保存を準備できません。詳細へ戻って再度お試しください。'
         return
       }
-      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets) })
+      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}) })
       if (new TextEncoder().encode(payload).length > 1048576) {
         key = ''; payload = ''
         message.value = '保存する内容が大きすぎます。入力を減らしてください。'
@@ -211,8 +212,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   const addSource = async (index: number) => {
     const target = targets[index]
     if (busy.value || uncertain.value || conflict.value || terminal.value || !target?.id) { return }
-    if (sourceChanges(targets.flatMap(item => item.sources), baseline).length >= 20) {
-      message.value = '1回に保存できる情報源の追加・変更は20行までです。先に保存してください。'
+    if (sourceChanges(targets.flatMap(item => item.sources), baseline).length + targets.flatMap(item => item.sources).filter(source => source.deletePending).length >= 20) {
+      message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。先に保存してください。'
       return
     }
     const source = newSource(target.id)
@@ -227,5 +228,24 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(`sources-title-${targetIndex}`)?.focus()
   }
-  return { hasSchedule, targets, addSource, removeSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
+  const deleteSource = async (targetIndex: number, sourceIndex: number) => {
+    const source = targets[targetIndex]?.sources[sourceIndex]
+    if (busy.value || uncertain.value || conflict.value || terminal.value || !source) { return }
+    if (source.id === null) {
+      await removeSource(targetIndex, sourceIndex)
+      return
+    }
+    const allSources = targets.flatMap(item => item.sources)
+    const projectedSources = allSources.map(item => item === source ? { ...item, deletePending: !item.deletePending } : item)
+    if (sourceChanges(projectedSources, baseline).length + projectedSources.filter(item => item.deletePending).length > 20) {
+      message.value = '1回に保存できる情報源の追加・編集・削除は合計20行までです。先に保存してください。'
+      return
+    }
+    source.deletePending = !source.deletePending
+    source.error = ''; source.errorField = ''
+    message.value = ''
+    await nextTick()
+    document.getElementById(`sources-title-${targetIndex}`)?.focus()
+  }
+  return { hasSchedule, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
 }

@@ -233,6 +233,15 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 			}
 		}
 	}
+	for _, sourceID := range input.DeleteSourceIDs {
+		_, err := q.DeleteCollectionSource(ctx, generated.DeleteCollectionSourceParams{ID: sourceID, CollectionID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return empty, domain.ErrResourceNotFound
+		}
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+	}
 	if input.Schedule != nil {
 		schedule := input.Schedule
 		if schedule.ID == nil {

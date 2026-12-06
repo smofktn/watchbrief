@@ -1,11 +1,11 @@
 import type { DeepReadonly } from 'vue'
 import type { Collection, Target } from './data'
 import { validateCollectionForm } from './form'
-export type SourceDraft = { key: number; id: string | null; watch_target_id: string; name: string; url: string; instruction: string; error: string; errorField: 'name' | 'url' | 'instruction' | '' }
+export type SourceDraft = { key: number; id: string | null; watch_target_id: string; name: string; url: string; instruction: string; error: string; errorField: 'name' | 'url' | 'instruction' | ''; deletePending: boolean }
 let draftKey = 0
-export const newSource = (targetID: string): SourceDraft => ({ key: ++draftKey, id: null, watch_target_id: targetID, name: '', url: '', instruction: '', error: '', errorField: '' })
+export const newSource = (targetID: string): SourceDraft => ({ key: ++draftKey, id: null, watch_target_id: targetID, name: '', url: '', instruction: '', error: '', errorField: '', deletePending: false })
 export const sourceDrafts = (target: DeepReadonly<Target>): SourceDraft[] => target.sources.map(source => ({ ...newSource(target.id), ...source }))
-export const sourceChanges = (drafts: SourceDraft[], collection: DeepReadonly<Collection>) => drafts.filter(draft => {
+export const sourceChanges = (drafts: SourceDraft[], collection: DeepReadonly<Collection>) => drafts.filter(draft => !draft.deletePending).filter(draft => {
   const previous = collection.targets.find(target => target.id === draft.watch_target_id)?.sources.find(source => source.id === draft.id)
   return !previous || previous.name !== draft.name || previous.url !== draft.url || previous.instruction !== draft.instruction
 }).map(({ id, watch_target_id, name, url, instruction }) => ({ id, watch_target_id, name, url, instruction }))

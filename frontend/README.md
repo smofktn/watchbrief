@@ -126,7 +126,7 @@ make coverage
 
 停止中Collection詳細の編集で、保存済み対象の情報源を追加・編集し、本体/対象とまとめて保存する。新規対象には保存後に情報源を追加する。URLは検証・保存・テキスト表示だけを行い、外部アクセスや正規化・重複検査・削除は行わない。契約は[更新API](../docs/API仕様/patch-api-collections.md)を参照。
 
-検証入口はルートの `make verify-collection-sources`。使い捨てCompose project/架空データでmigration 9→10→11→12と再適用、旧要求digest/再送、原子的保存・所属/CSRF・URL/上限・競合/rollback・履歴不変、Chromiumを検証する。goose版12は情報源の必要列権限のみ追加し、通常DB/本番/EC2には適用しない。通常起動/配備への自動migrationも追加しない。
+検証入口はルートの `make verify-collection-sources`。保存済み情報源の削除は `make verify-collection-source-delete` で確認する。削除予定の取消・ログアウト消去・競合後の最新値への置換・実保存後の応答破棄と同一要求再試行を、使い捨てCompose project/架空データとChromiumで扱う。削除にはmigration17のDELETE権限が必要で、Downはその権限だけを戻す。通常DB/本番/EC2への適用や、通常起動/配備への自動migrationは行わない。API契約と画面操作は[更新API](../docs/API仕様/patch-api-collections.md#情報源削除への拡張issue-106)・[編集画面](../docs/画面仕様/コレクション本体の編集.md#保存済み情報源削除issue-106)を参照する。
 
 ## Scheduleの一括編集（Issue #82）
 
