@@ -175,3 +175,7 @@ Collection削除APIはまだ存在しない。将来追加する場合は同じo
 ## 保存済みSchedule削除（Issue #109）
 
 既存Vue/Go/sqlc・PATCHへ末尾omitemptyのdelete_schedule_idを追加し、旧digest/replayを維持する。schedule変更との同時指定を拒否し、所属限定DELETEを同じowner lock/version transactionへ組み込む。migration18はSchedule DELETEだけを追加する。Frontendは削除予定/取消を既存下書きに含め、最新値への置換と認証/routeの消去を共通化する。runtime/依存、新API/要求表は追加しない。詳細は[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。
+
+## 保存済みWatchTarget削除（Issue #112）
+
+既存PATCH末尾へomitemptyのdelete_target_idsを追加し旧digest/replayを保つ。完全target_orderは残存対象＋新規行とし、配下source明示削除→所属限定対象DELETE/CASCADEを先行させ、既存の対象追加/編集/並べ替え・source/Schedule変更・版/要求記録を同じtransactionで確定する。migration19は対象DELETEだけを追加。Vueの既存下書きへ削除予定を加え、配下入力保持・取消・最新値置換・認証/route消去を共用する。runtime/依存・即時保存APIは追加しない。[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。

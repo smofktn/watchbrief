@@ -60,12 +60,23 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 	if state.Version != expected {
 		return empty, domain.ErrUpdateConflict
 	}
+	deletedTargets := make(map[string]bool, len(input.DeleteTargetIDs))
+	for _, targetID := range input.DeleteTargetIDs {
+		deletedTargets[targetID] = true
+	}
 	var currentTargets []generated.CollectionTargetOrderRow
 	if input.TargetOrder != nil {
 		currentTargets, err = q.CollectionTargetOrder(ctx, id)
 		if err != nil {
 			return empty, domain.ErrCollectionStore
 		}
+		remaining := currentTargets[:0]
+		for _, target := range currentTargets {
+			if !deletedTargets[target.ID] {
+				remaining = append(remaining, target)
+			}
+		}
+		currentTargets = remaining
 		current := make(map[string]bool, len(currentTargets))
 		for _, target := range currentTargets {
 			current[target.ID] = true
@@ -99,6 +110,26 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 		return empty, domain.ErrCollectionStore
 	}
 
+	// Explicit child deletions run before the parent CASCADE. Delete parents
+	// before appending targets so removed order values cannot affect allocation.
+	for _, sourceID := range input.DeleteSourceIDs {
+		_, err := q.DeleteCollectionSource(ctx, generated.DeleteCollectionSourceParams{ID: sourceID, CollectionID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return empty, domain.ErrResourceNotFound
+		}
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+	}
+	for _, targetID := range input.DeleteTargetIDs {
+		_, err := q.DeleteCollectionTarget(ctx, generated.DeleteCollectionTargetParams{ID: targetID, CollectionID: id})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return empty, domain.ErrResourceNotFound
+		}
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+	}
 	newTargetIDs := map[string]string{}
 	newTargetOrderIDs := make([]string, 0, len(input.Targets))
 	for _, target := range input.Targets {
@@ -231,15 +262,6 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 			if q.AppendCollectionSource(ctx, generated.AppendCollectionSourceParams{ID: sourceID, WatchTargetID: source.WatchTargetID, Name: source.Name, Url: source.URL, Instruction: source.Instruction}) != nil {
 				return empty, domain.ErrCollectionStore
 			}
-		}
-	}
-	for _, sourceID := range input.DeleteSourceIDs {
-		_, err := q.DeleteCollectionSource(ctx, generated.DeleteCollectionSourceParams{ID: sourceID, CollectionID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return empty, domain.ErrResourceNotFound
-		}
-		if err != nil {
-			return empty, domain.ErrCollectionStore
 		}
 	}
 	if input.Schedule != nil {

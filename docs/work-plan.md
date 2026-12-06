@@ -256,3 +256,9 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 継続委任に従い正本の未完了範囲から選ぶ小作業。親#18へ必要設計を記録し子#109へ分け、設計レビュー→最小正常系→実装/試験レビューと修正・再試験→Issue全体レビュー→子PRの親統合→main向けPRの最新head CI成功後の統合を行う。唯一の編集者として1件ずつ進め、Issue状態変更・元AWSフォルダー編集・AWS/通常DB操作・新agent/pane/worktree追加は行わない。
 
 既存詳細の削除予定→全体保存→再表示を通し、最小DELETE権限Down/Up、所属/認証/CSRF、旧要求非復活、停止/version/lock/原子性・並列再送/競合/rollback、画面取消/失敗保持/再試行/最新値置換/認証消去、全履歴/秘密/通常DB状態不変とcleanupを隔離DB/Chromiumで確認する。Collection/Target削除、有効化・生成/外部取得は含めない。詳細は[正本](product-definition.md#停止中collectionのschedule削除issue-109)・[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)へ集約する。
+
+## 停止中CollectionのWatchTarget削除（Issue #112）
+
+継続委任に従い正本の未完了範囲から選ぶ1件。親設計commit→子#112で最小正常系→設計/実装/試験/Issue全体のセルフレビューと修正・必要再試験→子PRの親統合→main向けPRの最新head CI成功後の統合を行う。唯一の編集者として進め、Issue状態変更・元AWSフォルダー編集・AWS/通常DB操作・新agent/pane/worktree追加は禁止。
+
+対象削除予定→全体保存→再表示を先に通し、配下CASCADEと全履歴保持・最小権限Down/Up、旧要求非復活、所属/認証/CSRF、並べ替え/同時source変更/上限/原子性・並列再送/競合/rollback、取消/最新値再編集/認証消去・秘密/通常DB状態不変とcleanupを隔離DB/Chromiumで確認する。Collection有効化/削除・生成/外部取得は別作業。[正本](product-definition.md#停止中collectionのwatchtarget削除issue-112)・[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。

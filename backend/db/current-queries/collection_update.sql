@@ -63,6 +63,9 @@ USING app.watch_targets AS target
 WHERE source.id = $1 AND source.watch_target_id = target.id AND target.collection_id = $2
 RETURNING source.id;
 
+-- name: DeleteCollectionTarget :one
+DELETE FROM app.watch_targets WHERE id = $1 AND collection_id = $2 RETURNING id;
+
 -- name: CollectionScheduleID :one
 SELECT id FROM app.collection_schedules WHERE collection_id = $1;
 

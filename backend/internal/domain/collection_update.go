@@ -19,6 +19,7 @@ type CollectionUpdate struct {
 	TargetOrder      *[]TargetOrderEntry `json:"target_order,omitempty"`
 	DeleteSourceIDs  []string            `json:"delete_source_ids,omitempty"`
 	DeleteScheduleID *string             `json:"delete_schedule_id,omitempty"`
+	DeleteTargetIDs  []string            `json:"delete_target_ids,omitempty"`
 }
 
 // Decimal strings avoid loss of bigint precision in browser JSON.
@@ -34,8 +35,8 @@ func (input CollectionUpdate) Validate() error {
 	if err := input.NewCollection.Validate(); err != nil {
 		return err
 	}
-	if len(input.Targets) > 20 {
-		return &CollectionInputError{Fields: map[string]string{"targets": "1回に保存できる対象変更は20行までです。"}}
+	if len(input.Targets)+len(input.DeleteTargetIDs) > 20 {
+		return &CollectionInputError{Fields: map[string]string{"targets": "1回に保存できる対象の追加・編集・削除は20行までです。"}}
 	}
 	seen := map[string]bool{}
 	for i, target := range input.Targets {
@@ -59,6 +60,13 @@ func (input CollectionUpdate) Validate() error {
 			return &CollectionInputError{Fields: map[string]string{fmt.Sprintf("targets.%d", i): "対象名は1〜200文字、補足指示は10,000文字以内で入力してください。"}}
 		}
 	}
+	deletedTargets := map[string]bool{}
+	for _, id := range input.DeleteTargetIDs {
+		if !ValidIdentifier(id) || deletedTargets[id] || seen[id] {
+			return ErrInvalidIdentifier
+		}
+		deletedTargets[id] = true
+	}
 	if input.TargetOrder == nil {
 		for _, target := range input.Targets {
 			if target.ClientKey != nil {
@@ -81,7 +89,7 @@ func (input CollectionUpdate) Validate() error {
 				return ErrInvalidIdentifier
 			}
 			if item.ID != nil {
-				if !ValidIdentifier(*item.ID) || orderIDs[*item.ID] {
+				if !ValidIdentifier(*item.ID) || orderIDs[*item.ID] || deletedTargets[*item.ID] {
 					return ErrInvalidIdentifier
 				}
 				orderIDs[*item.ID] = true
@@ -101,7 +109,7 @@ func (input CollectionUpdate) Validate() error {
 	}
 	sourceIDs := map[string]bool{}
 	for _, source := range input.Sources {
-		if !ValidIdentifier(source.WatchTargetID) {
+		if !ValidIdentifier(source.WatchTargetID) || deletedTargets[source.WatchTargetID] {
 			return ErrInvalidIdentifier
 		}
 		if source.ID != nil {

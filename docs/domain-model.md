@@ -218,3 +218,7 @@ Collectionの通常編集と同様に、新規PATCHが受理されれば全体ve
 ## 保存済みSchedule削除（Issue #109）
 
 停止中CollectionのSchedule削除は既存設定全体の変更として扱う。削除予定の取消では保存値を維持し、確定は他の明示編集と一括保存する。空cronによる削除はしない。旧成功追加/編集再送で復活させず、競合後は最新値へ全下書きを置換する。queued/running Jobがあっても停止中なら削除可能で、作成済み履歴/予定時刻を変えない。[正本](product-definition.md#停止中collectionのschedule削除issue-109)・[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。
+
+## 保存済みWatchTarget削除（Issue #112）
+
+停止中Collection配下の保存済み対象削除は設定全体の変更とし、現在の配下情報源を連鎖削除する。最後の対象を削除してもCollection/Scheduleは保持する。queued/runningの存在は停止中の配下削除を妨げず、既存Job/Attempt/Report/snapshotと履歴target_id/source_id・本文は不変。削除予定取消では子下書きも戻し、最新値再編集では最新集合に置換する。[正本](product-definition.md#停止中collectionのwatchtarget削除issue-112)・[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。

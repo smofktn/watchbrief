@@ -544,3 +544,9 @@ URL・JSON・cursor等は[#90](https://github.com/smofktn/watchbrief/issues/90)�
 保存済みScheduleは既存編集モードで削除予定にし、最後の保存で本体や他の配下変更と一括確定する。保存前取消で現在設定を保ち、停止中ならqueued/running Jobがあっても削除できる。既存cronの空欄を暗黙削除にはせず、明示操作とする。削除予定は取り消せる。未保存Scheduleは空欄に戻せば追加しない既存動作を維持する。
 
 失敗・競合・結果不明では削除予定と他の下書きを保持し、同一要求の再試行・最新値からの明示再編集を使う。削除後の古い成功追加/編集再送で復活させない。Collection・対象・情報源および作成済みJob/Attempt/Report/input_snapshot・予定時刻を維持する。Collection有効化/削除、対象削除、生成は別作業。具体方式は既存合意を具体化する通常設計判断として[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)・[編集画面](画面仕様/コレクション本体の編集.md#保存済みschedule削除issue-109)を参照する。
+
+## 停止中CollectionのWatchTarget削除（Issue #112）
+
+既存編集で保存済み対象を削除予定にし、最後の全体保存で本体や残す対象の明示編集と一括確定する。確認ダイアログは増やさず、取消で対象と配下情報源の下書きを戻す。最後の対象も削除でき、CollectionとScheduleは残る。対象削除時は配下の現在InformationSourceを既存FK CASCADEで削除する。停止中ならqueued/running Jobがあっても削除可能で、作成済みJob/Attempt/Report/input_snapshotと履歴target_id/source_id・名称/URL/本文は保持する。
+
+失敗・競合・結果不明では全体の下書きを保持し、同一要求再試行と最新値からの明示再編集を使う。最新値再編集では他操作で削除された対象と古い削除予定IDを復活させず、認証/route/logoutでは消去する。新規未保存対象の取消は従来どおり。具体契約は通常の実装判断として[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[編集画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)に集約する。Collection有効化/削除・生成/外部取得は含めない。

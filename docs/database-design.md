@@ -513,3 +513,7 @@ API roleには既存collectionsの `display_order` 列UPDATE権限だけをmigra
 ## 保存済みSchedule削除（Issue #109）
 
 migration18はwatchbrief_apiへcollection_schedules DELETEだけを追加し、Downは同権限だけを取り消す。migration13のINSERT/UPDATEと他機能の権限を維持する。新列/表/FK/索引は不要。既存主キーとcollection_id条件で所属を限定し、既存本人lock・停止/全体版・要求記録と同一transactionで確定する。生成履歴・予定時刻/入力snapshotは不変で、通常起動や配備への自動migrationを加えない。[API契約](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。
+
+## 保存済みWatchTarget削除（Issue #112）
+
+migration19はwatchbrief_apiへwatch_targets DELETEだけを付与し、Downは同権限だけを取り消す。対象編集/順序/ON-OFF、情報源/Scheduleの従来権限は保持する。既存watch_targets→information_sourcesのFK CASCADEを使用し、新列/表/FK/索引は不要。対象ID/Collection IDの両条件で削除し、owner lock/停止/版/要求記録を共有する。生成/Report履歴は現在対象へのFKを持たず、履歴IDと本文を変えない。[通信契約](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。

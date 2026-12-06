@@ -1079,6 +1079,91 @@ test('editing timeout aborts only its request and preserves the exact retry; inc
 
 describe('Collection and target atomic editing', () => {
   const existing = { id: otherId, name: '既存対象', instruction: '既存指示', enabled: false, display_order: 9, sources: [] }
+  test('target deletion preserves child drafts on undo and excludes them from atomic deletion', async () => {
+    const source = { id: collectionID2, watch_target_id: otherId, name: '子の情報源', url: 'https://example.com/source', instruction: '' }
+    const target = { ...existing, sources: [source] }
+    const remaining = { ...existing, id, name: '残す対象', sources: [] }
+    const attempts: RequestInit[] = []
+    let deleted = false
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); deleted = true; return response({ id, version: '2' }) }
+      return response({ ...collection, version: deleted ? '2' : '1', targets: deleted ? [remaining] : [target, remaining] })
+    })
+    await click('編集')
+    await app.get('input[id^="source-name-"]').setValue('')
+    await click('対象を削除')
+    expect(document.activeElement?.id).toBe('targets-title')
+    expect(app.text()).toContain('既存対象（配下の情報源 1件）')
+    expect(app.find('input[id^="source-name-"]').exists()).toBe(false)
+    expect(attempts).toHaveLength(0)
+    await click('対象の削除予定を取り消す')
+    expect((app.get('input[id^="source-name-"]').element as HTMLInputElement).value).toBe('')
+    await click('対象を削除')
+    await click('保存')
+    const body = JSON.parse(attempts[0]!.body as string)
+    expect(body.delete_target_ids).toEqual([otherId])
+    expect(body.target_order).toEqual([{ id }])
+    expect(body.sources).toBeUndefined()
+    expect(body.delete_source_ids).toBeUndefined()
+    expect(app.text()).not.toContain('子の情報源')
+    expect(app.text()).toContain('残す対象')
+  })
+  test('moving active targets skips pending deletions and retries the exact final order and IDs', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return response({}, 500) }
+      return response({ ...collection, targets: [{ ...existing, id, name: '残す対象' }, existing] })
+    })
+    await click('編集')
+    await app.findAll('section[aria-labelledby="targets-title"] > fieldset')[1]!.get('button[aria-label="対象を削除"]').trigger('click')
+    await flushPromises()
+    await click('対象を追加')
+    await app.get('#target-name-2').setValue('新規対象')
+    await click('対象 3を上へ')
+    await click('保存')
+    const body = JSON.parse(attempts[0]!.body as string)
+    expect(body.delete_target_ids).toEqual([otherId])
+    expect(body.target_order).toEqual([{ client_key: body.targets[0].client_key }, { id }])
+    expect(app.findAll('fieldset').every(field => field.attributes('disabled') !== undefined)).toBe(true)
+    await click('同じ内容で再試行')
+    expect(attempts[1]!.body).toBe(attempts[0]!.body)
+    expect(attempts[1]!.headers).toEqual(attempts[0]!.headers)
+  })
+  test('target deletion rebase clears already deleted Targets and pending IDs', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return response({ error: { code: 'update_conflict' } }, 409) }
+      return response({ ...collection, version: attempts.length ? '2' : '1', targets: attempts.length ? [] : [existing] })
+    })
+    await click('編集')
+    await click('対象を削除')
+    await click('保存')
+    expect(app.text()).toContain('削除予定')
+    await click('最新値を確認')
+    await click('最新値で編集し直す')
+    expect(app.find('#target-name-0').exists()).toBe(false)
+    expect(app.text()).not.toContain('削除予定')
+    await click('保存')
+    expect(JSON.parse(attempts[1]!.body as string).delete_target_ids).toBeUndefined()
+    expect(JSON.parse(attempts[1]!.body as string).target_order).toEqual([])
+  })
+  test('target edits replaced by deletion share the 20-change budget without capping stored targets', async () => {
+    const targets = Array.from({ length: 21 }, (_, index) => ({ ...existing, id: `01ARZ3NDEKTSV4RRFFQ69G5${index.toString(16).toUpperCase().padStart(3, '0')}`, name: `対象${index}` }))
+    const { app } = await start(`/collections/${id}`, path => path === '/api/me' ? me() : response({ ...collection, targets }))
+    await click('編集')
+    for (const input of app.findAll('input[id^="target-name-"]').slice(0, 20)) { await input.setValue('編集済み') }
+    const rows = app.findAll('section[aria-labelledby="targets-title"] > fieldset')
+    await rows[0]!.get('button[aria-label="対象を削除"]').trigger('click')
+    await flushPromises()
+    expect(rows[0]!.text()).toContain('削除予定')
+    await rows[20]!.get('button[aria-label="対象を削除"]').trigger('click')
+    await flushPromises()
+    expect(app.text()).toContain('対象の追加・編集・削除は20行まで')
+    expect(rows[20]!.text()).not.toContain('削除予定')
+  })
   test('validates targets, omits untouched rows, cancels only new drafts and submits one combined request', async () => {
     const attempts: RequestInit[] = []
     const { app } = await start(`/collections/${id}`, (path, options) => {
