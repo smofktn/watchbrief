@@ -198,6 +198,22 @@ func (q *Queries) CollectionUpdateState(ctx context.Context, arg CollectionUpdat
 	return i, err
 }
 
+const deleteCollectionSchedule = `-- name: DeleteCollectionSchedule :one
+DELETE FROM app.collection_schedules WHERE id = $1 AND collection_id = $2 RETURNING id
+`
+
+type DeleteCollectionScheduleParams struct {
+	ID           string
+	CollectionID string
+}
+
+func (q *Queries) DeleteCollectionSchedule(ctx context.Context, arg DeleteCollectionScheduleParams) (string, error) {
+	row := q.db.QueryRow(ctx, deleteCollectionSchedule, arg.ID, arg.CollectionID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteCollectionSource = `-- name: DeleteCollectionSource :one
 DELETE FROM app.information_sources AS source
 USING app.watch_targets AS target

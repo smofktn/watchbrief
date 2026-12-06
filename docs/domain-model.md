@@ -214,3 +214,7 @@ Collectionの通常編集と同様に、新規PATCHが受理されれば全体ve
 停止中Collectionの既存編集で保存済みWatchTargetの有効状態を下書きし、本体・対象名/指示・情報源・Schedule・表示順と同じPATCH保存へ含める。既存対象だけが状態変更でき、新規未保存対象はONで保存する既存契約を維持する。省略されたenabledは変更せず、同じCollection全体version・本人lock・要求digest/replayに従う。受理された新しい状態変更は1回のCollection version増加と同一transactionで確定し、旧成功要求の再送は現在設定を戻さない。
 
 停止中Collectionで全対象OFFは許可する。Collection自体の有効化条件は引き続き有効対象とScheduleを必要とし、本IssueでCollectionを有効化しない。ON/OFF切替だけでは対象配下の情報源を変更/削除しない。同時に明示編集された情報源は既存の一括保存契約どおりに扱う。Job/Attempt/Report/input_snapshotは常に不変とする。詳細は[正本](product-definition.md#停止中collection内watchtargetのonoff-issue-103)と[更新API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)を参照する。
+
+## 保存済みSchedule削除（Issue #109）
+
+停止中CollectionのSchedule削除は既存設定全体の変更として扱う。削除予定の取消では保存値を維持し、確定は他の明示編集と一括保存する。空cronによる削除はしない。旧成功追加/編集再送で復活させず、競合後は最新値へ全下書きを置換する。queued/running Jobがあっても停止中なら削除可能で、作成済み履歴/予定時刻を変えない。[正本](product-definition.md#停止中collectionのschedule削除issue-109)・[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。

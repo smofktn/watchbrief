@@ -509,3 +509,7 @@ Collection順序と要求記録を、作成/編集と共有する `hashtextexten
 API roleには既存collectionsの `display_order` 列UPDATE権限だけをmigrationで追加する。`version,updated_at` は版10から既に付与済みであり、新規migrationでは再付与/Down時のREVOKEをしない。要求記録表はSELECT/INSERTのみを付与する。enabled、Collection ID/所有者/作成時刻、その他設定、生成履歴、要求記録UPDATE/DELETE、DDL/ロール管理の権限は加えない。既存 `collection_creation_requests` / `collection_update_requests` の列・digest・再送結果を変更/流用しない。所有者条件はアプリのsession由来SQLで行い、列権限だけでrow securityを保証するとは解釈しない。
 
 版14のDownは要求記録と再試行互換性を失わせるため通常操作に使わない。Downは新規の `display_order` 権限だけをREVOKEし、版10由来の `version,updated_at` 更新権限は保持する。専用隔離DBでUp/Down後も既存Collection編集が必要とする列権限が残ることを確認する。旧版は編集せず、通常起動時の自動migrationを追加しない。migration・列権限・競合/rollbackは専用隔離DBだけで検証する。[順序更新API](API仕様/put-api-collection-order.md)を参照する。
+
+## 保存済みSchedule削除（Issue #109）
+
+migration18はwatchbrief_apiへcollection_schedules DELETEだけを追加し、Downは同権限だけを取り消す。migration13のINSERT/UPDATEと他機能の権限を維持する。新列/表/FK/索引は不要。既存主キーとcollection_id条件で所属を限定し、既存本人lock・停止/全体版・要求記録と同一transactionで確定する。生成履歴・予定時刻/入力snapshotは不変で、通常起動や配備への自動migrationを加えない。[API契約](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。

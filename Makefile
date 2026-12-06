@@ -6,7 +6,7 @@ export WATCHBRIEF_DEV_MAKE := $(MAKE)
 
 FRONTEND_COMMANDS := frontend-install frontend-dev frontend-build frontend-typecheck frontend-preview frontend-audit frontend-test frontend-coverage frontend-test-legacy
 BACKEND_COMMANDS := backend-deps backend-dev backend-build backend-fmt backend-test backend-coverage backend-test-db backend-benchmark-password backend-check-input
-BACKEND_DIRECT := verify-home verify-daily-jobs verify-collection-jobs verify-report-pages seed-report-pages verify-report-markdown seed-markdown-reports verify-collection-schedules verify-collection-sources verify-collection-source-delete verify-collection-targets verify-watch-target-order verify-watch-target-toggle verify-collection-update verify-collection-creation verify-issue17 password-reset verify-password-reset db-provision-password-resetter user-create verify-user-create verify-login-api verify-logout-api seed-collections verify-collections-api seed-reports verify-reports-api tools-install goose-install sqlc-install sqlc-generate sqlc-vet goose-validate db-prepare db-up db-stop db-status db-bootstrap db-migrate db-migration-status db-version db-verify
+BACKEND_DIRECT := verify-home verify-daily-jobs verify-collection-jobs verify-report-pages seed-report-pages verify-report-markdown seed-markdown-reports verify-collection-schedules verify-collection-sources verify-collection-source-delete verify-schedule-delete verify-collection-targets verify-watch-target-order verify-watch-target-toggle verify-collection-update verify-collection-creation verify-issue17 password-reset verify-password-reset db-provision-password-resetter user-create verify-user-create verify-login-api verify-logout-api seed-collections verify-collections-api seed-reports verify-reports-api tools-install goose-install sqlc-install sqlc-generate sqlc-vet goose-validate db-prepare db-up db-stop db-status db-bootstrap db-migrate db-migration-status db-version db-verify
 
 .PHONY: help dev verify-dev runtime-install runtime-versions build test check coverage $(FRONTEND_COMMANDS) $(BACKEND_COMMANDS) $(BACKEND_DIRECT)
 
@@ -29,6 +29,7 @@ help:
 	  '  make verify-collection-schedules  使い捨てDBでSchedule追加・編集・一括保存と画面を検証' \
 	  '  make verify-collection-sources   使い捨てDBで情報源の一括保存と画面を検証' \
 	  '  make verify-collection-source-delete  使い捨てDB/Chromiumで情報源削除・履歴保持・再送を検証' \
+	  '  make verify-schedule-delete   使い捨てDB/ChromiumでSchedule削除・履歴保持・再送を検証' \
 	  '  make verify-collection-targets   使い捨てDBで本体・対象の一括保存と画面を検証' \
 	  '  make verify-watch-target-order    使い捨てDB/ChromiumでWatchTargetの一括並べ替えと互換性を検証' \
 	  '  make verify-watch-target-toggle   使い捨てDB/ChromiumでWatchTargetのON/OFF一括保存と互換性を検証' \

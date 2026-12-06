@@ -265,3 +265,28 @@ func TestDeleteSourceIDsStrictJSON(t *testing.T) {
 		t.Fatal("duplicate root delete_source_ids accepted")
 	}
 }
+
+func TestDeleteScheduleStrictJSON(t *testing.T) {
+	base := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1"`
+	for _, value := range []string{`null`, `true`, `123`, `[]`, `""`, `"bad"`} {
+		if _, err := readCollectionUpdate([]byte(base + `,"delete_schedule_id":` + value + `}`)); err == nil {
+			t.Fatalf("accepted invalid schedule deletion %s", value)
+		}
+	}
+	input, err := readCollectionUpdate([]byte(base + `,"delete_schedule_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV"}`))
+	if err != nil || input.Validate() != nil || input.DeleteScheduleID == nil {
+		t.Fatal("valid deletion rejected", err)
+	}
+	input.Schedule = &domain.ScheduleChange{CronExpression: "0 7 * * *"}
+	if input.Validate() == nil {
+		t.Fatal("accepted schedule creation and deletion together")
+	}
+	id := "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	input.Schedule.ID = &id
+	if input.Validate() == nil {
+		t.Fatal("accepted schedule edit and deletion together")
+	}
+	if _, err := readCollectionUpdate([]byte(base + `,"delete_schedule_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","delete_schedule_id":"01ARZ3NDEKTSV4RRFFQ69G5FAV"}`)); err == nil {
+		t.Fatal("accepted duplicate root field")
+	}
+}

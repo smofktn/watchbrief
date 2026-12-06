@@ -171,3 +171,7 @@ Collection削除APIはまだ存在しない。将来追加する場合は同じo
 ## WatchTarget有効状態の一括保存（Issue #103）
 
 既存Collection PATCHのtargets行だけへ既存対象用のoptional enabledを加え、未指定と明示falseを区別する。新規対象はON固定。既存lock/version/request digest/replayと他の配下変更を共有し、旧正規化JSON・過去digestを変えない。migration16はAPIへenabled列UPDATEだけを追加し、Downも同列だけを戻す。ON/OFFだけではInformationSourceを変更せず、同一要求で明示された情報源編集は既存どおり保存する。Job/Attempt/Report/input_snapshotは不変。runtime/依存・新API/要求表・Collection有効化/削除・生成は追加しない。migrationのUp/Down試験は対象版へdown-toして実施し、既存14/15と今回16の確認後に検出したlatest版へup-toで戻す。詳細は[API](API仕様/patch-api-collections.md#watchtargetの有効状態変更issue-103)と[画面](画面仕様/コレクション本体の編集.md#watchtargetの有効状態issue-103)を参照する。
+
+## 保存済みSchedule削除（Issue #109）
+
+既存Vue/Go/sqlc・PATCHへ末尾omitemptyのdelete_schedule_idを追加し、旧digest/replayを維持する。schedule変更との同時指定を拒否し、所属限定DELETEを同じowner lock/version transactionへ組み込む。migration18はSchedule DELETEだけを追加する。Frontendは削除予定/取消を既存下書きに含め、最新値への置換と認証/routeの消去を共通化する。runtime/依存、新API/要求表は追加しない。詳細は[API](API仕様/patch-api-collections.md#schedule削除への拡張issue-109)を参照する。
