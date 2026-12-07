@@ -103,7 +103,7 @@ onScopeDispose(clear)
 </script>
 
 <template>
-  <Button label="コレクションを削除" @click="open" />
+  <Button id="collection-delete" label="コレクションを削除" @click="open" />
   <dialog v-if="opened" ref="dialog" aria-labelledby="delete-title" aria-describedby="delete-description" @cancel="cancel">
     <h3 id="delete-title">コレクションを削除しますか？</h3>
     <p id="delete-description">現在の設定・ウォッチ対象・情報源・生成スケジュールを削除します。完了済みの生成履歴と保存済みレポートは残ります。</p>

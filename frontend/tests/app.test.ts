@@ -2601,8 +2601,41 @@ describe('Collection deletion confirmation', () => {
     expect(wrapper!.findAll('button').some(b => b.text() === '削除する')).toBe(false)
     await click('閉じて最新値を確認')
     expect(wrapper!.find('dialog').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper!.findAll('button').find(button => button.text() === 'コレクションを削除')!.element)
     await click('コレクションを削除')
     expect(remove).toHaveBeenCalledTimes(1)
+  })
+  test('missing Collection after confirmation reload focuses the settings heading', async () => {
+    modal()
+    let reads = 0
+    await start('/collections/' + id, (path, options) => {
+      if (options.method === 'DELETE') { return response({ error: { code: 'not_found' } }, 404) }
+      if (path === '/api/collections/' + id) { return ++reads === 1 ? response(collection) : response({ error: { code: 'not_found' } }, 404) }
+      return me()
+    })
+    await click('コレクションを削除'); await click('削除する')
+    await click('閉じて最新値を確認')
+    expect(wrapper!.text()).toContain('見つかりません。')
+    expect(document.activeElement).toBe(wrapper!.get('#settings-title').element)
+  })
+  test('late confirmation reload never takes focus from another Collection', async () => {
+    modal()
+    const pending = deferred<Response>()
+    let reads = 0
+    const { router } = await start('/collections/' + id, (path, options) => {
+      if (options.method === 'DELETE') { return response({ error: { code: 'delete_conflict' } }, 409) }
+      if (path === '/api/collections/' + id) { return ++reads === 1 ? response(collection) : pending.promise }
+      if (path === '/api/collections/' + otherId) { return response({ ...collection, id: otherId }) }
+      return me()
+    })
+    await click('コレクションを削除'); await click('削除する')
+    await click('閉じて最新値を確認')
+    await router.push('/collections/' + otherId); await flushPromises()
+    const chosen = wrapper!.findAll('button').find(button => button.text() === '編集')!.element
+    chosen.focus()
+    pending.resolve(response(collection)); await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/collections/' + otherId)
+    expect(document.activeElement).toBe(chosen)
   })
   test('late success after navigation never redirects back or retains dialog', async () => {
     modal()
