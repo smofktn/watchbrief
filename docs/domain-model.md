@@ -226,3 +226,7 @@ Collectionの通常編集と同様に、新規PATCHが受理されれば全体ve
 ## Collection状態保存（Issue #115）
 
 CollectionのONには現在のON対象とScheduleが各1件必要で、OFFにはその条件を求めない。状態専用操作は他の設定を変えず、通常の設定一括保存と全体版/本人lock/要求記録を共有する。通常設定は現在OFFでだけ変更し、ON中の停止は状態だけで先に確定する。OFF中の設定+ONは保存後の集合で検査し、部分保存しない。状態変更は過去生成履歴や前回成功時刻に影響せず即時Jobを作らない。[正本](product-definition.md#collectionのonoff保存issue-115)・[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
+
+## Collection削除（Issue #118）
+
+確認後に現在設定の集約を物理削除する。queued/running Jobがあれば拒否し、完了後の再操作を案内する。ON/OFF条件を追加しない。完了済みJobのcollection_idはNULLとなり、本人所有・履歴ID・入力snapshot・Attempt/Report本文は保持する。要求再送/競合は[API契約](API仕様/delete-api-collections.md)へ集約する。

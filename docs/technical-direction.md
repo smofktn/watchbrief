@@ -183,3 +183,7 @@ Collection削除APIはまだ存在しない。将来追加する場合は同じo
 ## Collection状態保存（Issue #115）
 
 既存PATCH・Vue編集composable・Go usecase/adapter・SQL+sqlcを再利用する。通常要求の任意enabledと最小2項目の状態専用形を区別し、正規化末尾のenabled/state_only omitemptyで旧digest/replayを保持する。state_onlyは内部の形識別でwireへ露出しない。新要求表/別API/依存は追加しない。migration20はenabled列UPDATEだけを追加し、同じowner lock/全体版transactionでON条件と1版増加・要求記録を確定する。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
+
+## Collection削除（Issue #118）
+
+既存Go/pgx/sqlc/gooseとVue構成を使い、新依存を追加しない。専用DELETEと最小要求記録、native modal dialog、世代/認証照合と正確な再送を使う。専用隔離DBで両方向FK競合とrollbackを確認し、履歴比較では削除Collectionの完了Job.collection_idのNULL化だけを許容する。[契約](API仕様/delete-api-collections.md)。

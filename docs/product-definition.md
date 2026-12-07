@@ -558,3 +558,7 @@ URL・JSON・cursor等は[#90](https://github.com/smofktn/watchbrief/issues/90)�
 ON中は通常項目を編集できず、同じ編集モードで状態だけをOFFとして保存してから設定を編集する。状態だけの保存では未変更の旧設定を再検証/書換えせず、前回成功時刻や作成済みJob/Attempt/Report/input_snapshot・予定時刻を変更しない。この保存でJobを作らず、次回予定からの生成は#19の担当とする。
 
 失敗/結果不明では状態を含む全下書きを保持し、同key同本文で再試行する。競合後の最新値再編集は状態と全設定を最新値へ置換し、最新値がONなら状態だけの編集になる。認証/route/logoutでは消去し遅い応答を破棄する。具体的なJSON/状態専用要求は通常の設計判断として[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)・[画面](画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)に集約する。
+
+## Collection削除の具体化（Issue #118）
+
+確認付きの物理削除はON/OFFによらず、稼働中Jobがない場合に行う。完了済み履歴を残す要件を維持する。通信結果不明の再送と全体版競合を扱い、最新値の確認後に削除を再確認する。具体的な契約は[削除API](API仕様/delete-api-collections.md)と[確認画面](画面仕様/コレクションの削除.md)に置く。

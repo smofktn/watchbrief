@@ -1157,3 +1157,7 @@ Frontendは対象削除予定と配下下書きを保持し、最終PATCHでは�
 ## Collection状態保存（Issue #115）
 
 Frontendの既存編集に保存予定enabledと編集元のON状態を持つ。OFF中は既存設定payloadへ任意状態を含め、ON中は状態/版だけを送って通常項目を無効化する。API parserは完全な通常要求と2項目の状態専用形を区別し、domainへ内部マーカーを渡す。usecaseの旧正規化digestを保ち、adapterは既存本人lock/要求記録→版/現在状態→同一transaction内のON条件と状態更新を扱う。通常設定の保存では全変更後の集合を検査し、状態更新で版を二重に増やさない。Job等と前回成功時刻は不変。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
+
+## Collection削除（Issue #118）
+
+API/usecase/storeの既存責務を保ち、本人advisory lockとCollection行FOR UPDATE、既存Job FKのKEY SHARE競合で削除とJob作成を排他する。本人要求記録を先に照合して削除後の再送を返す。稼働Job拒否/現在設定CASCADE/完了履歴保持は[API契約](API仕様/delete-api-collections.md)に従う。Scheduler/Workerの新規実装は含めない。

@@ -502,7 +502,7 @@ Report→Attempt→Jobの所有者条件を維持して31件まで取得する�
 
 goose版14で本人単位の `collection_order_requests(user_id, request_key, input_digest)` を追加する。user_idはusersへRESTRICT、request_keyは既存同様の小文字UUID v4、input_digestは32byte bytea、主キーは(user_id,request_key)。Collectionへの外部キーや設定本文/順序の複製は持たず、要求記録から削除済み設定を復活できないようにする。期限/自動削除はこの範囲で追加しない。
 
-Collection順序と要求記録を、作成/編集と共有する `hashtextextended(user_id,18)` transaction advisory lockの下で処理する。Read Committed transactionで要求記録を先に照合し、新要求は本人の現在行を `display_order,id` 順にロック付きで読む。期待する完全なID順・versionが現在値と一致し、希望ID列が同じ集合を一度ずつ含む場合だけ保存する。コレクション削除機能は現時点で存在しない。将来のDELETE経路もowner lockを共有し、この全件比較と直列化する。
+Collection順序と要求記録を、作成/編集と共有する `hashtextextended(user_id,18)` transaction advisory lockの下で処理する。Read Committed transactionで要求記録を先に照合し、新要求は本人の現在行を `display_order,id` 順にロック付きで読む。期待する完全なID順・versionが現在値と一致し、希望ID列が同じ集合を一度ずつ含む場合だけ保存する。Collection DELETEもowner lockを共有し、この全件比較と直列化する。
 
 `ordered_ids` の位置を0始まりの連番display_orderとして保存する。実際に順序が変わる行だけdisplay_order・既存の全体version・updated_atを更新し、要求digest記録を同じtransactionでINSERTする。いずれかの更新/版上限/記録/commitに失敗したら全rollback。表示順の一意制約と新しいindexは追加せず、同値display_orderの取得順は既存 `display_order,id` を維持する。0/1/同一順の場合は不要なCollection version増加をしない。
 
@@ -521,3 +521,7 @@ migration19はwatchbrief_apiへwatch_targets DELETEだけを付与し、Downは�
 ## Collection状態保存（Issue #115）
 
 migration20はwatchbrief_apiへcollections.enabled列のUPDATEだけを許可し、Downでは同列だけを取り消す。他の列・配下削除/編集/順序権限は維持する。既存全体versionとcollection_update_requests、owner lock namespace18を再利用し、新表/列/FK/索引は追加しない。状態専用操作はenabled/version/updated_at/要求記録だけを変更し、通常設定の一括保存では版増加後に同じ版で状態だけを反映する。ON対象とScheduleの存在を同じtransactionで確認し、前回成功時刻と全生成/Report履歴は更新しない。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
+
+## Collection削除（Issue #118）
+
+migration21でcollection_delete_requests(user_id,request_key,collection_id,expected_version,input_digest)を追加する。主キー(user_id,request_key)、user_idはusersへRESTRICT、collection_idは正規ULIDのtext履歴値で現在CollectionへのFKを持たない。keyは小文字UUID v4、versionは正のbigint、digestは32byte。APIはこの表のSELECT/INSERTとcollections DELETEだけを追加し、Downは追加権限の取消と新表DROPだけで従来権限を保つ。削除済みデータの復元はしない。既存CASCADE/Job SET NULLと全履歴制約を変更せず、通常起動/配備への自動適用を加えない。[排他/再送契約](API仕様/delete-api-collections.md)を参照。
