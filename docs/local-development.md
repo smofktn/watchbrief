@@ -117,3 +117,7 @@ SQL検証はtransaction内の架空データでULID/login条件、重複ID・tok
 ```bash
 pg_ctl -D .local/pgdata stop -m fast
 ```
+
+## Collection削除の隔離検証
+
+`make verify-collection-delete` は専用Compose project/volumeと架空データを作り、削除API・Job FK競合・現在設定CASCADE/完了履歴保持・Chromium確認dialogと再送を検証する。通常DBは変更せず、終了時に専用環境を除去する。Go/Node・Docker/Compose・goose・Chromiumが必要で、既存補助libsはBROWSER_LIBRARY_PATHへ指定する。[Backend手順](../backend/README.md#確認付きcollection削除issue-118)と[API契約](API仕様/delete-api-collections.md)を参照。

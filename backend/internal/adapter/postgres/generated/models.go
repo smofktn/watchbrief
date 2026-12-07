@@ -35,6 +35,14 @@ type AppCollectionCreationRequest struct {
 	CollectionID pgtype.Text
 }
 
+type AppCollectionDeleteRequest struct {
+	UserID          string
+	RequestKey      string
+	CollectionID    string
+	ExpectedVersion int64
+	InputDigest     []byte
+}
+
 type AppCollectionOrderRequest struct {
 	UserID      string
 	RequestKey  string

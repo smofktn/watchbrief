@@ -63,7 +63,7 @@ func run(logger *slog.Logger) error {
 	}
 	login := usecase.Login{Store: postgres.NewUserStore(pool), Verifier: hasher, DummyHash: dummyHash, NewID: identifier.NewULID, NewToken: token.New}
 	store := postgres.NewUserStore(pool)
-	handler, err := httpapi.NewHandler(os.Getenv("APP_ORIGIN"), login, usecase.CurrentUser{Store: store}, usecase.Logout{Store: store}, logger, usecase.Collections{Store: store, Creator: &usecase.CreateCollection{Store: store, NewID: identifier.NewULID}, Updater: &usecase.UpdateCollection{Store: store}, Reorderer: &usecase.ReorderCollections{Store: store}})
+	handler, err := httpapi.NewHandler(os.Getenv("APP_ORIGIN"), login, usecase.CurrentUser{Store: store}, usecase.Logout{Store: store}, logger, usecase.Collections{Store: store, Creator: &usecase.CreateCollection{Store: store, NewID: identifier.NewULID}, Updater: &usecase.UpdateCollection{Store: store}, Reorderer: &usecase.ReorderCollections{Store: store}, Deleter: &usecase.DeleteCollection{Store: store}})
 	if err != nil {
 		return errors.New("invalid_origin_configuration")
 	}

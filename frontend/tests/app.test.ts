@@ -2540,3 +2540,85 @@ describe('Collection state editing', () => {
     expect(localStorage.length + sessionStorage.length).toBe(0)
   })
 })
+
+describe('Collection deletion confirmation', () => {
+  const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal')
+  const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close')
+  afterEach(() => {
+    // Dispose the component while its native-dialog test doubles still exist.
+    wrapper?.unmount()
+    wrapper = undefined
+    for (const [name, descriptor] of [['showModal', originalShowModal], ['close', originalClose]] as const) {
+      if (descriptor) { Object.defineProperty(HTMLDialogElement.prototype, name, descriptor) } else { Reflect.deleteProperty(HTMLDialogElement.prototype, name) }
+    }
+  })
+  const modal = () => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: () => { document.querySelector('dialog')?.setAttribute('open', '') } })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: () => { document.querySelector('dialog')?.removeAttribute('open') } })
+  }
+  const serve = (remove: (options: RequestInit) => Response | Promise<Response>) => (path: string, options: RequestInit) => {
+    if (options.method === 'DELETE') { return remove(options) }
+    if (path === '/api/collections/' + id) { return response(collection) }
+    if (path === '/api/collections') { return response({ collections: [] }) }
+    return me()
+  }
+  test('cancel and Escape send nothing; confirm removes then returns to list', async () => {
+    modal()
+    const remove = vi.fn((_options: RequestInit) => response(null, 204))
+    const { router } = await start('/collections/' + id, serve(remove))
+    await click('コレクションを削除')
+    expect(wrapper!.get('dialog').text()).toContain('完了済みの生成履歴と保存済みレポートは残ります')
+    await click('削除をやめる')
+    expect(remove).not.toHaveBeenCalled()
+    await click('コレクションを削除')
+    await wrapper!.get('dialog').trigger('cancel')
+    expect(wrapper!.find('dialog').exists()).toBe(false)
+    expect(remove).not.toHaveBeenCalled()
+    await click('コレクションを削除'); await click('削除する')
+    expect(router.currentRoute.value.path).toBe('/collections')
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(String(remove.mock.calls[0]![0].body))).toEqual({ version: '1' })
+  })
+  test('ambiguous response retries the same key/body and disables duplicate submission', async () => {
+    modal()
+    const pending = deferred<Response>()
+    const seen: RequestInit[] = []
+    await start('/collections/' + id, serve((options) => { seen.push(options); return seen.length === 1 ? pending.promise : response(null, 204) }))
+    await click('コレクションを削除'); await click('削除する')
+    expect(wrapper!.get('dialog').findAll('button').every(b => b.attributes('disabled') !== undefined)).toBe(true)
+    pending.resolve(response({ error: { code: 'internal_error' } }, 500)); await flushPromises()
+    await click('同じ削除要求で再試行')
+    expect(seen).toHaveLength(2)
+    expect(seen[0]!.headers).toEqual(seen[1]!.headers)
+    expect(seen[0]!.body).toEqual(seen[1]!.body)
+  })
+  test.each([['delete_conflict', '別の更新が保存'], ['collection_has_active_jobs', '生成完了後に再度削除']])('definite %s requires fresh confirmation', async (code, message) => {
+    modal()
+    const remove = vi.fn(() => response({ error: { code } }, 409))
+    await start('/collections/' + id, serve(remove))
+    await click('コレクションを削除'); await click('削除する')
+    expect(wrapper!.get('dialog').text()).toContain(message)
+    expect(wrapper!.findAll('button').some(b => b.text() === '削除する')).toBe(false)
+    await click('閉じて最新値を確認')
+    expect(wrapper!.find('dialog').exists()).toBe(false)
+    await click('コレクションを削除')
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+  test('late success after navigation never redirects back or retains dialog', async () => {
+    modal()
+    const pending = deferred<Response>()
+    const { router } = await start('/collections/' + id, serve(() => pending.promise))
+    await click('コレクションを削除'); await click('削除する')
+    await router.push('/me'); await flushPromises()
+    pending.resolve(response(null, 204)); await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/me')
+    expect(wrapper!.find('dialog').exists()).toBe(false)
+  })
+  test('401 clears confirmation and returns to protected login', async () => {
+    modal()
+    const { router } = await start('/collections/' + id, serve(() => response({ error: { code: 'unauthenticated' } }, 401)))
+    await click('コレクションを削除'); await click('削除する')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(wrapper!.find('dialog').exists()).toBe(false)
+  })
+})

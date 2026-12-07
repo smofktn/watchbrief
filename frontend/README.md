@@ -90,7 +90,7 @@ make coverage
 
 ## Collection本体の新規作成（Issue #18）
 
-`/collections` の「新規作成」から `/collections/new` を開く。名前・任意の調査方針・初回期間を入力し、「保存」で停止中の本体を作る。保存後は既存詳細へ移り、一覧や再読み込みでも取得できる。対象・Schedule等の編集は後続範囲。
+`/collections` の「新規作成」から `/collections/new` を開く。名前・任意の調査方針・初回期間を入力し、「保存」で停止中の本体を作る。保存後は既存詳細へ移り、一覧や再読み込みでも取得できる。保存後の対象・情報源・Schedule等は既存の編集モードで扱う。
 
 新規ページは `pages/CollectionCreatePage.vue`、下書き・保存・要求番号・再試行・遅延応答破棄は `features/collections/useCollectionCreation.ts` が担当し、既存の単一sessionを共有する。結果不明時は同じ要求番号・同じ本文を再送するため、入力を保持して編集を止める。画面離脱・再読み込み後は一覧で確認し、下書きや番号を永続保存しない。[画面仕様](../docs/画面仕様/コレクションの新規作成.md)と[API](../docs/API仕様/post-api-collections.md)を参照する。
 
@@ -183,3 +183,9 @@ cursorはサーバー値のまま再送し、解読/再生成/URL・storage永�
 ## CollectionのON/OFF保存（Issue #115）
 
 状態欄は既存本体欄の後ろに置き、OFF通常編集の最初の名前欄へのTab移動を維持する。ON対象/Schedule不足時はON切替を無効にし、ON選択後に条件を失った場合は選択を保持して保存を止める。現在ONなら本体/配下項目をfieldsetで無効化し、版/状態だけで停止する。最新値がONでも状態だけの編集へ再開できる。下書き保持・同key/本文再送、認証/route/logout消去は既存composableを使う。単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-collection-state`。[API](../docs/API仕様/patch-api-collections.md#collection状態への拡張issue-115)・[画面](../docs/画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)へ契約を集約する。
+
+## 確認付きCollection削除（Issue #118）
+
+詳細表示の「コレクションを削除」からnative modal dialogを開く。現在設定の物理削除と完了済み履歴保持を示し、取消/Escapeは送信しない。成功で一覧へ戻り、稼働中Job拒否は完了後の再操作、版競合は閉じて再取得/再確認を案内する。結果不明は同key/bodyで再送し、route/認証変化では確認と要求を消して遅い応答を破棄する。編集途中の下書きとは混ぜない。[画面契約](../docs/画面仕様/コレクションの削除.md)・[API](../docs/API仕様/delete-api-collections.md)を参照する。
+
+`make frontend-test` のRouter/通信試験と、`make verify-collection-delete` の使い捨て専用DB/架空データ/Chromiumを分けて検証する。後者は既存補助libsをBROWSER_LIBRARY_PATHへ指定できる。通常DB/AWSには適用しない。実施結果・未確認はIssue/PRへ記録する。

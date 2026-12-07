@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import CollectionEditor from './CollectionEditor.vue'
+import CollectionDeletion from './CollectionDeletion.vue'
 import Button from 'primevue/button'
 import { RouterLink, useRoute } from 'vue-router'
 import { useCollections } from './useCollections'
@@ -41,6 +42,7 @@ watch(() => route.path, () => { editing.value = false }, { flush: 'sync' })
     <article v-else-if="state === 'ready' && data && data.selected">
       <h3 id="detail-title" tabindex="-1">{{ data.selected.name }}</h3>
       <Button label="編集" @click="startEditing" />
+      <CollectionDeletion :key="data.selected.id + data.selected.version" :id="data.selected.id" :version="data.selected.version" @reload="load()" />
       <p>状態：{{ data.selected.enabled ? 'ON' : 'OFF' }}</p>
       <p>調査方針：{{ data.selected.research_instruction || '未設定' }}</p>
       <p>初回の更新確認：{{ data.selected.initial_lookback_mode === 'ai' ? 'AIに任せる' : `${data.selected.initial_lookback_days}日前から` }}</p>

@@ -14,6 +14,7 @@ APIごとにMarkdownを置き、OpenAPIの `operationId`・`parameters`・`reque
 | `GET /api/collections`・`GET /api/collections/{id}` | [設定取得](get-api-collections.md) | #56の委任に基づく実装判断。Cookie認証・所有者限定・他者404 |
 | `POST /api/collections` | [Collection本体の作成](post-api-collections.md) | #18の本体作成と重複しない再試行に合意。具体契約は実装判断 |
 | `PATCH /api/collections/{id}` | [本体・対象・情報源・Scheduleの一括更新](patch-api-collections.md) | Issue #74・#78・#80・#82・#100・#103・#106・#109・#112・#115。全体版の照合・同一要求の再試行 |
+| `DELETE /api/collections/{id}` | [Collection削除](delete-api-collections.md) | Issue #118。版/稼働Jobの確認、物理削除と完了履歴保持、削除後の同一要求再送 |
 | `GET /api/reports`・`GET /api/reports/{id}` | [保存済みReport取得](get-api-reports.md) | #57の委任に基づく実装判断。Jobによる所有者限定。#86で一覧は30件ずつcursor取得、詳細は保存本文を返し#84の安全表示を維持 |
 | `GET /api/generation-jobs` | [保存済み予定・結果](get-api-generation-jobs.md) | #88の直接採用範囲を具体化する実装判断。Job所有者限定・4状態・30件ずつcursor取得 |
 | `GET /api/collections/{id}/generation-jobs` | [Collection別の保存済み予定・結果](get-api-collection-generation-jobs.md) | #90の直接委任範囲を具体化する実装判断。現在CollectionとJobの両所有者条件・4状態・30件ずつcursor取得 |

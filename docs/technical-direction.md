@@ -158,7 +158,7 @@ runtime、依存、テーブル、migration、index、権限は追加しない�
 
 既存Vue/Go/SQL+sqlc、session/useResource、Collection全体versionとowner advisory transaction lock namespace 18を再利用する。並べ替えの期待状態と本人の全順序を比較し、`display_order,id` の現状態と各行versionが一致した場合だけ一括保存する。専用要求digest/replay記録と必要列だけのDB権限にmigrationを追加し、runtime・外部依存・表示順一意制約・登録件数上限は追加しない。
 
-Collection削除APIはまだ存在しない。将来追加する場合は同じowner lockを共有し、順序更新との競合を直列化する。ホームのReport主導線/本日件数、既存設定一覧、認証epoch/route/logout消去と遅延破棄は維持する。具体契約は[API](API仕様/put-api-collection-order.md)・[画面](画面仕様/ホーム.md#collection表示順の変更issue-96)を参照する。
+Collection削除APIも同じowner lockを共有し、順序更新との競合を直列化する。ホームのReport主導線/本日件数、既存設定一覧、認証epoch/route/logout消去と遅延破棄は維持する。具体契約は[API](API仕様/put-api-collection-order.md)・[画面](画面仕様/ホーム.md#collection表示順の変更issue-96)を参照する。
 
 ## WatchTarget表示順の一括保存（Issue #100）
 
@@ -183,3 +183,7 @@ Collection削除APIはまだ存在しない。将来追加する場合は同じo
 ## Collection状態保存（Issue #115）
 
 既存PATCH・Vue編集composable・Go usecase/adapter・SQL+sqlcを再利用する。通常要求の任意enabledと最小2項目の状態専用形を区別し、正規化末尾のenabled/state_only omitemptyで旧digest/replayを保持する。state_onlyは内部の形識別でwireへ露出しない。新要求表/別API/依存は追加しない。migration20はenabled列UPDATEだけを追加し、同じowner lock/全体版transactionでON条件と1版増加・要求記録を確定する。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。
+
+## Collection削除（Issue #118）
+
+既存Go/pgx/sqlc/gooseとVue構成を使い、新依存を追加しない。専用DELETEと最小要求記録、native modal dialog、世代/認証照合と正確な再送を使う。専用隔離DBで両方向FK競合とrollbackを確認し、履歴比較では削除Collectionの完了Job.collection_idのNULL化だけを許容する。[契約](API仕様/delete-api-collections.md)。
