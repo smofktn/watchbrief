@@ -272,3 +272,7 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 ## Collection削除（Issue #118）
 
 採用済み残作業として確認付きCollection削除を1件選定。設計セルフレビュー後、子ブランチで実装/試験/セルフレビューを行い、子PRの親統合→最新head CI成功後のmain統合を順に進める。Issue状態変更・AWS/通常DB操作・新agent/pane/worktreeは行わない。[契約](API仕様/delete-api-collections.md)。
+
+## 設定と履歴の横断受入確認（Issue #121）
+
+Collection削除の統合後、#18の合意済み範囲を要件/担当契約/実装/既存隔離modeの対応表で照合する。[確認計画](collection-workflow-verification.md)に従い、既存機能を逐次検証して残作業と未確認を整理する。新機能や生成基盤の未決方式を採用せず、結果はIssue/PRへ記録して子/親/mainの統合順と最新head CI確認を守る。Issue状態変更・AWS/通常DB操作・新agent/pane/worktreeは行わない。
