@@ -525,3 +525,7 @@ migration20はwatchbrief_apiへcollections.enabled列のUPDATEだけを許可し
 ## Collection削除（Issue #118）
 
 migration21でcollection_delete_requests(user_id,request_key,collection_id,expected_version,input_digest)を追加する。主キー(user_id,request_key)、user_idはusersへRESTRICT、collection_idは正規ULIDのtext履歴値で現在CollectionへのFKを持たない。keyは小文字UUID v4、versionは正のbigint、digestは32byte。APIはこの表のSELECT/INSERTとcollections DELETEだけを追加し、Downは追加権限の取消と新表DROPだけで従来権限を保つ。削除済みデータの復元はしない。既存CASCADE/Job SET NULLと全履歴制約を変更せず、通常起動/配備への自動適用を加えない。[排他/再送契約](API仕様/delete-api-collections.md)を参照。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+GenerationJobをキューとして再利用し、新表/列は追加しない。管理用の明示準備でNOLOGIN Workerロールを追加し、migration22は[claim契約](generation-queue.md)に必要なWorker権限だけを付与/取消する。API権限と既存制約は維持する。Collection行FOR UPDATEのための設定UPDATE権限は与えず、namespace19のAttempt/Collection別advisory lockとJob行FOR UPDATE SKIP LOCKEDを使う。

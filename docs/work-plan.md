@@ -276,3 +276,7 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 ## 設定と履歴の横断受入確認（Issue #121）
 
 Collection削除の統合後、#18の合意済み範囲を要件/担当契約/実装/既存隔離modeの対応表で照合する。[確認計画](collection-workflow-verification.md)に従い、既存機能を逐次検証して残作業と未確認を整理する。新機能や生成基盤の未決方式を採用せず、結果はIssue/PRへ記録して子/親/mainの統合順と最新head CI確認を守る。Issue状態変更・AWS/通常DB操作・新agent/pane/worktreeは行わない。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+#19の最初の小Issueを#124の[Job実行開始基盤](generation-queue.md)に絞る。親への設計commit/push→子分岐→設計/実装/試験セルフレビューと修正→子PR/親統合→最新head CI成功後main統合を順に行う。Worker本体・Scheduler・停止監視は次の小Issueで接続し、#19全体未完了を維持する。Issue状態/AWS/通常DB/元AWSフォルダー/new agent/pane/worktreeは変更しない。

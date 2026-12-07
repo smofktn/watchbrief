@@ -1161,3 +1161,7 @@ Frontendの既存編集に保存予定enabledと編集元のON状態を持つ。
 ## Collection削除（Issue #118）
 
 API/usecase/storeの既存責務を保ち、本人advisory lockとCollection行FOR UPDATE、既存Job FKのKEY SHARE競合で削除とJob作成を排他する。本人要求記録を先に照合して削除後の再送を返す。稼働Job拒否/現在設定CASCADE/完了履歴保持は[API契約](API仕様/delete-api-collections.md)に従う。Scheduler/Workerの新規実装は含めない。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+Schedulerが保存したqueued JobをPostgreSQLからWorkerが取得する方式を採用する。最初は[内部claim基盤](generation-queue.md)でJob runningとAttempt作成を同一transactionにし、Collection advisory lockとJob行ロックで直列化する。API/画面・通常起動へ生成処理を混ぜず、実プロセス接続は後続とする。

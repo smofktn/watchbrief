@@ -187,3 +187,7 @@ Collection削除APIも同じowner lockを共有し、順序更新との競合を
 ## Collection削除（Issue #118）
 
 既存Go/pgx/sqlc/gooseとVue構成を使い、新依存を追加しない。専用DELETEと最小要求記録、native modal dialog、世代/認証照合と正確な再送を使う。専用隔離DBで両方向FK競合とrollbackを確認し、履歴比較では削除Collectionの完了Job.collection_idのNULL化だけを許容する。[契約](API仕様/delete-api-collections.md)。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+UX・テスト容易性・実装コストの優先委任により既存PostgreSQLのGenerationJob表を待機キューに採用。既存Go/pgx/sqlc/gooseを使い、新依存/外部サービスを追加しない。[キュー契約](generation-queue.md)を参照。実行開始の基盤から分割し、timeout等の未決値・Worker/監視の実プロセスは後続で具体化する。

@@ -230,3 +230,7 @@ CollectionのONには現在のON対象とScheduleが各1件必要で、OFFには
 ## Collection削除（Issue #118）
 
 確認後に現在設定の集約を物理削除する。queued/running Jobがあれば拒否し、完了後の再操作を案内する。ON/OFF条件を追加しない。完了済みJobのcollection_idはNULLとなり、本人所有・履歴ID・入力snapshot・Attempt/Report本文は保持する。要求再送/競合は[API契約](API仕様/delete-api-collections.md)へ集約する。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+queued Jobは停止後も処理し、同Collectionのrunningが終わるまで後続を待機する。実行開始はJob runningと最大1 Attemptの作成を原子的に行う。同Attempt IDの結果照合で開始を重複させず、完了済みを再実行へ戻さない。[内部契約](generation-queue.md)は既存Jobの入力/名前/所有者/予定と保存済みReportを変更しない。
