@@ -50,7 +50,7 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return empty, domain.ErrCollectionStore
 	}
-	if state.Enabled {
+	if state.Enabled && !input.StateOnly {
 		return empty, domain.ErrCollectionNotStopped
 	}
 	expected, err := strconv.ParseInt(input.Version, 10, 64)
@@ -59,6 +59,40 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 	}
 	if state.Version != expected {
 		return empty, domain.ErrUpdateConflict
+	}
+	finish := func(version int64) (domain.CollectionUpdateResult, error) {
+		if q.RecordCollectionUpdate(ctx, generated.RecordCollectionUpdateParams{UserID: owner, RequestKey: key, CollectionID: pgtype.Text{String: id, Valid: true}, InputDigest: digest[:], ResultVersion: version}) != nil {
+			return empty, domain.ErrCollectionStore
+		}
+		if tx.Commit(ctx) != nil {
+			return empty, domain.ErrCollectionStore
+		}
+		return domain.CollectionUpdateResult{ID: id, Version: strconv.FormatInt(version, 10)}, nil
+	}
+	ensureReady := func() error {
+		ready, err := q.CollectionActivationState(ctx, id)
+		if err != nil {
+			return domain.ErrCollectionStore
+		}
+		if !ready.HasEnabledTarget || !ready.HasSchedule {
+			return domain.ErrCollectionNotReady
+		}
+		return nil
+	}
+	if input.StateOnly {
+		if *input.Enabled {
+			if err := ensureReady(); err != nil {
+				return empty, err
+			}
+		}
+		version, err := q.SetOwnedCollectionEnabled(ctx, generated.SetOwnedCollectionEnabledParams{ID: id, UserID: owner, Version: expected, Enabled: *input.Enabled, IncrementVersion: true})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return empty, domain.ErrUpdateConflict
+		}
+		if err != nil {
+			return empty, domain.ErrCollectionStore
+		}
+		return finish(version)
 	}
 	deletedTargets := make(map[string]bool, len(input.DeleteTargetIDs))
 	for _, targetID := range input.DeleteTargetIDs {
@@ -300,11 +334,13 @@ func (s *UserStore) UpdateOwnedCollection(ctx context.Context, owner, id, key st
 			return empty, domain.ErrCollectionStore
 		}
 	}
-	if q.RecordCollectionUpdate(ctx, generated.RecordCollectionUpdateParams{UserID: owner, RequestKey: key, CollectionID: pgtype.Text{String: id, Valid: true}, InputDigest: digest[:], ResultVersion: version}) != nil {
-		return empty, domain.ErrCollectionStore
+	if input.Enabled != nil && *input.Enabled {
+		if err := ensureReady(); err != nil {
+			return empty, err
+		}
+		if _, err := q.SetOwnedCollectionEnabled(ctx, generated.SetOwnedCollectionEnabledParams{ID: id, UserID: owner, Version: version, Enabled: true, IncrementVersion: false}); err != nil {
+			return empty, domain.ErrCollectionStore
+		}
 	}
-	if tx.Commit(ctx) != nil {
-		return empty, domain.ErrCollectionStore
-	}
-	return domain.CollectionUpdateResult{ID: id, Version: strconv.FormatInt(version, 10)}, nil
+	return finish(version)
 }

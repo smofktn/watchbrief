@@ -95,6 +95,23 @@ func (q *Queries) AppendCollectionTargetForOrder(ctx context.Context, arg Append
 	return err
 }
 
+const collectionActivationState = `-- name: CollectionActivationState :one
+SELECT EXISTS(SELECT 1 FROM app.watch_targets AS target WHERE target.collection_id = $1 AND target.enabled = true) AS has_enabled_target,
+       EXISTS(SELECT 1 FROM app.collection_schedules AS schedule WHERE schedule.collection_id = $1) AS has_schedule
+`
+
+type CollectionActivationStateRow struct {
+	HasEnabledTarget bool
+	HasSchedule      bool
+}
+
+func (q *Queries) CollectionActivationState(ctx context.Context, collectionID string) (CollectionActivationStateRow, error) {
+	row := q.db.QueryRow(ctx, collectionActivationState, collectionID)
+	var i CollectionActivationStateRow
+	err := row.Scan(&i.HasEnabledTarget, &i.HasSchedule)
+	return i, err
+}
+
 const collectionScheduleID = `-- name: CollectionScheduleID :one
 SELECT id FROM app.collection_schedules WHERE collection_id = $1
 `
@@ -287,6 +304,37 @@ type SetCollectionTargetOrderParams struct {
 func (q *Queries) SetCollectionTargetOrder(ctx context.Context, arg SetCollectionTargetOrderParams) error {
 	_, err := q.db.Exec(ctx, setCollectionTargetOrder, arg.ID, arg.CollectionID, arg.DisplayOrder)
 	return err
+}
+
+const setOwnedCollectionEnabled = `-- name: SetOwnedCollectionEnabled :one
+UPDATE app.collections
+SET enabled = $1,
+    version = version + CASE WHEN $2::boolean THEN 1 ELSE 0 END,
+    updated_at = clock_timestamp()
+WHERE id = $3 AND user_id = $4 AND version = $5
+  AND (NOT $2::boolean OR version < 9223372036854775807)
+RETURNING version
+`
+
+type SetOwnedCollectionEnabledParams struct {
+	Enabled          bool
+	IncrementVersion bool
+	ID               string
+	UserID           string
+	Version          int64
+}
+
+func (q *Queries) SetOwnedCollectionEnabled(ctx context.Context, arg SetOwnedCollectionEnabledParams) (int64, error) {
+	row := q.db.QueryRow(ctx, setOwnedCollectionEnabled,
+		arg.Enabled,
+		arg.IncrementVersion,
+		arg.ID,
+		arg.UserID,
+		arg.Version,
+	)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
 }
 
 const updateCollectionSchedule = `-- name: UpdateCollectionSchedule :one

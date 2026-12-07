@@ -93,7 +93,6 @@ FOR EACH ROW EXECUTE FUNCTION app.verify_creation_failure();""")
         assert sql(statement) == expected
     for role, statement in [
         ('watchbrief_api', 'INSERT INTO app.collections(enabled) VALUES(true)'),
-        ('watchbrief_api', 'UPDATE app.collections SET enabled=true WHERE false'),
         ('watchbrief_api', 'DELETE FROM app.collections WHERE false'),
         ('watchbrief_api', 'UPDATE app.collection_creation_requests SET input_digest=NULL WHERE false'),
         ('watchbrief_api', 'DELETE FROM app.collection_creation_requests WHERE false'),

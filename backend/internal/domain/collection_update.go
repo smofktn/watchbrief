@@ -9,6 +9,7 @@ import (
 var ErrUpdateConflict = errors.New("collection has changed")
 var ErrUpdateRequestConflict = errors.New("update request conflicts")
 var ErrCollectionNotStopped = errors.New("collection must be stopped")
+var ErrCollectionNotReady = errors.New("collection requires an enabled target and a schedule")
 
 type CollectionUpdate struct {
 	NewCollection
@@ -20,6 +21,8 @@ type CollectionUpdate struct {
 	DeleteSourceIDs  []string            `json:"delete_source_ids,omitempty"`
 	DeleteScheduleID *string             `json:"delete_schedule_id,omitempty"`
 	DeleteTargetIDs  []string            `json:"delete_target_ids,omitempty"`
+	Enabled          *bool               `json:"enabled,omitempty"`
+	StateOnly        bool                `json:"state_only,omitempty"`
 }
 
 // Decimal strings avoid loss of bigint precision in browser JSON.
@@ -31,6 +34,12 @@ func ValidCollectionVersion(value string) bool {
 func (input CollectionUpdate) Validate() error {
 	if !ValidCollectionVersion(input.Version) {
 		return ErrInvalidIdentifier
+	}
+	if input.StateOnly {
+		if input.Enabled == nil || input.NewCollection != (NewCollection{}) || len(input.Targets) != 0 || len(input.Sources) != 0 || input.Schedule != nil || input.TargetOrder != nil || len(input.DeleteSourceIDs) != 0 || input.DeleteScheduleID != nil || len(input.DeleteTargetIDs) != 0 {
+			return ErrInvalidIdentifier
+		}
+		return nil
 	}
 	if err := input.NewCollection.Validate(); err != nil {
 		return err

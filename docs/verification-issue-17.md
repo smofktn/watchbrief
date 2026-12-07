@@ -89,3 +89,7 @@ Chromiumでは削除予定/取消・logout・競合後の最新source集合へ�
 ## WatchTarget削除の追加検証（Issue #112）
 
 `make verify-watch-target-delete` は既存の作成/本体/対象/情報源と情報源削除の回帰、対象削除のAPI/Chromiumを逐次実行する。19 DELETEのみのDown/Upと他権限維持、最大order対象の削除と新規追加・残存順序、明示source削除/CASCADE/他source編集・最後の対象削除、旧要求非復活・並列再送/競合/rollback、対応するqueued/running/succeeded snapshotと全Report履歴/ID保持、画面子下書き/取消/認証消去/最新値再編集・fetch境界の成功応答破棄と正確な再試行を検証する。最後に両suiteの全履歴、秘密非混入、通常DB状態不変とcleanupを照合する。
+
+## Collection状態の追加検証（Issue #115）
+
+`make verify-collection-state` は既存の作成/本体/対象/情報源/Schedule回帰と、状態API/Chromiumを逐次実行する。20 enabled UPDATEだけのDown/Up、enabled INSERT拒否と既存権限保持、厳密な状態専用/通常形・所有者/認証/CSRF、ON不足と変更後集合のrollback・1版増加、並列再送/設定/表示順競合・旧要求非反転、旧設定停止・全履歴/前回成功時刻保持/Job非作成を検証する。ブラウザは不足時無効・状態+設定保存・ON中通常項目無効/Tab移動・実DB停止/成功応答破棄の正確な再試行・最新ONへの再編集/認証消去を確認する。ON/OFF表示は詳細/設定一覧、ホームは既存versionとReport導線の確認に限定し、新状態fieldを追加しない。秘密非混入・通常DB状態不変・cleanupまで照合する。

@@ -1,6 +1,19 @@
 -- name: CollectionUpdateState :one
 SELECT version, enabled FROM app.collections WHERE id = $1 AND user_id = $2;
 
+-- name: CollectionActivationState :one
+SELECT EXISTS(SELECT 1 FROM app.watch_targets AS target WHERE target.collection_id = $1 AND target.enabled = true) AS has_enabled_target,
+       EXISTS(SELECT 1 FROM app.collection_schedules AS schedule WHERE schedule.collection_id = $1) AS has_schedule;
+
+-- name: SetOwnedCollectionEnabled :one
+UPDATE app.collections
+SET enabled = sqlc.arg(enabled),
+    version = version + CASE WHEN sqlc.arg(increment_version)::boolean THEN 1 ELSE 0 END,
+    updated_at = clock_timestamp()
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id) AND version = sqlc.arg(version)
+  AND (NOT sqlc.arg(increment_version)::boolean OR version < 9223372036854775807)
+RETURNING version;
+
 -- name: CollectionUpdateRequest :one
 SELECT collection_id, input_digest, result_version FROM app.collection_update_requests
 WHERE user_id = $1 AND request_key = $2;
