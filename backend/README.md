@@ -181,7 +181,7 @@ IDを指定し、新パスワードを2回、端末で非表示入力する。�
 
 ## Collection本体の新規保存（Issue #18）
 
-migration版9を明示適用してAPI・Frontendを起動し、一覧の「新規作成」から停止中Collectionを保存する。名前・任意の調査方針・初回の確認期間を入力できる。配下設定の編集や有効化は後続範囲である。[API契約](../docs/API仕様/post-api-collections.md)と[画面仕様](../docs/画面仕様/コレクションの新規作成.md)を参照する。
+migration版9を明示適用してAPI・Frontendを起動し、一覧の「新規作成」から停止中Collectionを保存する。名前・任意の調査方針・初回の確認期間を入力できる。配下設定の編集と有効化は、保存後の既存編集モードで扱う。[API契約](../docs/API仕様/post-api-collections.md)と[画面仕様](../docs/画面仕様/コレクションの新規作成.md)を参照する。
 
 `make verify-collection-creation` は、既存の `verify-issue17` の使い捨て環境へ新規保存の試験を追加する。通常DBは停止・初期化せず、専用project・空きポート・privateな資格情報を使い、最後にその環境だけを除去する。Go・Node、Frontend依存、Docker/Compose、goose、Chromiumの準備は[既存検証手順](../docs/verification-issue-17.md)と同じ。Chromiumに補助ライブラリが必要な環境はBROWSER_LIBRARY_PATHを指定する。
 
