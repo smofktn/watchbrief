@@ -222,3 +222,7 @@ Collectionの通常編集と同様に、新規PATCHが受理されれば全体ve
 ## 保存済みWatchTarget削除（Issue #112）
 
 停止中Collection配下の保存済み対象削除は設定全体の変更とし、現在の配下情報源を連鎖削除する。最後の対象を削除してもCollection/Scheduleは保持する。queued/runningの存在は停止中の配下削除を妨げず、既存Job/Attempt/Report/snapshotと履歴target_id/source_id・本文は不変。削除予定取消では子下書きも戻し、最新値再編集では最新集合に置換する。[正本](product-definition.md#停止中collectionのwatchtarget削除issue-112)・[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。
+
+## Collection状態保存（Issue #115）
+
+CollectionのONには現在のON対象とScheduleが各1件必要で、OFFにはその条件を求めない。状態専用操作は他の設定を変えず、通常の設定一括保存と全体版/本人lock/要求記録を共有する。通常設定は現在OFFでだけ変更し、ON中の停止は状態だけで先に確定する。OFF中の設定+ONは保存後の集合で検査し、部分保存しない。状態変更は過去生成履歴や前回成功時刻に影響せず即時Jobを作らない。[正本](product-definition.md#collectionのonoff保存issue-115)・[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。

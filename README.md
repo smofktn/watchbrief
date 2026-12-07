@@ -168,3 +168,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## 保存済みWatchTargetの削除（Issue #112）
 
 停止中Collectionの対象を削除予定にし、最後の一括保存で配下の現在情報源も連鎖削除する。取消で配下下書きを戻し、過去の生成/Report履歴は保持する。[Backend手順](backend/README.md#保存済みwatchtargetの削除issue-112)・[編集画面](docs/画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。
+
+## CollectionのON/OFF保存（Issue #115）
+
+既存編集モードでON条件の不足を示し、設定と状態を一括保存する。ON中は状態だけをOFFとして保存してから通常設定を編集する。状態保存だけではJobを作らず、生成は#19の担当。[Backend手順](backend/README.md#collectionのonoff保存issue-115)・[編集画面](docs/画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)を参照する。

@@ -1,5 +1,5 @@
 import type { DeepReadonly } from 'vue'
-import { nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { errorCode, jsonBody, request } from '../../api'
 import { useSession } from '../auth/session'
@@ -15,8 +15,16 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
   const form = reactive({ name: '', instruction: '', mode: 'ai', days: '', cron: '' })
   const targets = reactive<TargetDraft[]>([])
   const hasSchedule = ref(false)
+  const collectionEnabled = ref(original.enabled)
+  const wasEnabled = ref(original.enabled)
   const deleteSchedulePending = ref(false)
   const savedScheduleCron = ref('')
+  const activationMissing = computed(() => {
+    const missing: string[] = []
+    if (!targets.some(target => !target.deletePending && target.enabled)) { missing.push('ONのウォッチ対象を1件以上登録してください。') }
+    if (deleteSchedulePending.value || (!hasSchedule.value && form.cron === '')) { missing.push('生成スケジュールを登録してください。') }
+    return missing
+  })
   let baseline = original
   const fields = reactive({ name: '', instruction: '', days: '', cron: '' })
   const busy = ref(false)
@@ -36,6 +44,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     Object.assign(fields, { name: '', instruction: '', days: '', cron: '' })
     version = value.version
     baseline = value
+    collectionEnabled.value = value.enabled
+    wasEnabled.value = value.enabled
     hasSchedule.value = value.schedule !== null
     savedScheduleCron.value = value.schedule?.cron_expression ?? ''
     deleteSchedulePending.value = false
@@ -50,6 +60,8 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     Object.assign(fields, { name: '', instruction: '', days: '', cron: '' })
     targets.splice(0)
     hasSchedule.value = false
+    collectionEnabled.value = false
+    wasEnabled.value = false
     savedScheduleCron.value = ''
     deleteSchedulePending.value = false
     version = ''; key = ''; payload = ''
@@ -65,7 +77,16 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       return
     }
     const retrying = uncertain.value
-    if (!checking && !retrying) {
+    if (!checking && !retrying && wasEnabled.value) {
+      try {
+        key = crypto.randomUUID()
+        payload = JSON.stringify({ version, enabled: collectionEnabled.value })
+      } catch {
+        message.value = '保存を準備できません。詳細へ戻って再度お試しください。'
+        return
+      }
+    }
+    if (!checking && !retrying && !wasEnabled.value) {
       const bodyValid = validateCollectionForm(form, fields)
       const scheduleChanged = !deleteSchedulePending.value && form.cron !== (baseline.schedule?.cron_expression ?? '')
       fields.cron = scheduleChanged && !validCron(form.cron) ? form.cron === '' && hasSchedule.value ? '登録済みの式は空にできません。日本時間の5フィールドcron式を入力してください。' : '日本時間の5フィールドcron式を入力してください。' : ''
@@ -78,6 +99,10 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       if (!bodyValid || !targetsValid || !sourcesValid || !scheduleValid) {
         await nextTick()
         document.getElementById(!bodyValid ? (fields.name ? 'collection-name' : fields.instruction ? 'collection-instruction' : 'collection-days') : !targetsValid ? `target-name-${targets.findIndex(target => target.error)}` : !sourcesValid ? `source-${allSources.find(source => source.error)?.errorField}-${allSources.find(source => source.error)?.key}` : 'schedule-cron')?.focus()
+        return
+      }
+      if (collectionEnabled.value && activationMissing.value.length) {
+        message.value = 'ONにする条件が不足しています。' + activationMissing.value.join(' ')
         return
       }
       const changes = targetChanges(targets, baseline)
@@ -98,7 +123,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
         message.value = '保存を準備できません。詳細へ戻って再度お試しください。'
         return
       }
-      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}), ...(deleteSchedulePending.value ? { delete_schedule_id: baseline.schedule!.id } : {}), ...(deleteTargetIDs.length ? { delete_target_ids: deleteTargetIDs } : {}) })
+      payload = JSON.stringify({ name: form.name, research_instruction: form.instruction, initial_lookback_mode: form.mode, initial_lookback_days: form.mode === 'days' ? Number(form.days) : null, version, ...(changes.length ? { targets: changes } : {}), ...(sources.length ? { sources } : {}), ...(scheduleChanged ? { schedule: { id: baseline.schedule?.id ?? null, cron_expression: form.cron } } : {}), target_order: targetOrder(targets), ...(deleteSourceIDs.length ? { delete_source_ids: deleteSourceIDs } : {}), ...(deleteSchedulePending.value ? { delete_schedule_id: baseline.schedule!.id } : {}), ...(deleteTargetIDs.length ? { delete_target_ids: deleteTargetIDs } : {}), ...(collectionEnabled.value !== baseline.enabled ? { enabled: collectionEnabled.value } : {}) })
       if (new TextEncoder().encode(payload).length > 1048576) {
         key = ''; payload = ''
         message.value = '保存する内容が大きすぎます。入力を減らしてください。'
@@ -144,6 +169,9 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
       } else if (response.status === 409 && (errorCode(body) === 'update_conflict' || errorCode(body) === 'collection_not_stopped')) {
         conflict.value = true
         message.value = '別の更新が保存されているか、停止中ではありません。入力は保持しています。最新値を確認してください。'
+      } else if (response.status === 409 && errorCode(body) === 'collection_not_ready') {
+        if (!retrying) { uncertain.value = false; key = ''; payload = '' }
+        message.value = retrying ? '要求が拒否されましたが、最初の保存結果は未確認です。同じ内容で再試行するか詳細で確認してください。' : 'ONのウォッチ対象と生成スケジュールが必要です。入力は保持しています。条件を確認して保存してください。'
       } else if (response.status === 409 && errorCode(body) === 'update_request_conflict') {
         terminal.value = true
         message.value = '更新要求を確認できません。詳細へ戻って保存結果を確認してください。'
@@ -168,7 +196,7 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     }
   }
   const restart = () => {
-    if (busy.value || terminal.value || !latest.value || latest.value.enabled) {
+    if (busy.value || terminal.value || !latest.value) {
       return
     }
     assign(latest.value)
@@ -277,5 +305,5 @@ export const useCollectionEditing = (original: DeepReadonly<Collection>, saved: 
     await nextTick()
     document.getElementById(deleteSchedulePending.value ? 'schedule-delete-undo' : 'schedule-cron')?.focus()
   }
-  return { deleteTarget, hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
+  return { collectionEnabled, wasEnabled, activationMissing, deleteTarget, hasSchedule, savedScheduleCron, deleteSchedulePending, toggleScheduleDeletion, targets, addSource, removeSource, deleteSource, addTarget, moveTarget, toggleTarget, removeTarget, form, fields, busy, uncertain, conflict, terminal, latest, message, submit: () => run(false), checkLatest: () => run(true), restart }
 }

@@ -324,3 +324,32 @@ func TestDeleteTargetDigest(t *testing.T) {
 		t.Fatal("deletion not canonically bound to digest")
 	}
 }
+
+func TestCollectionStateDigestAndShapeIsolation(t *testing.T) {
+	const id = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+	const key = "00112233-4455-4677-8899-aabbccddeeff"
+	enabled := false
+	store := &updateStoreStub{}
+	input := domain.CollectionUpdate{Version: "1", Enabled: &enabled, StateOnly: true}
+	uc := UpdateCollection{Store: store}
+	if _, err := uc.Update(context.Background(), [32]byte{}, id, key, input); err != nil {
+		t.Fatal(err)
+	}
+	expected := sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","name":"","research_instruction":"","initial_lookback_mode":"","initial_lookback_days":null,"version":"1","enabled":false,"state_only":true}`))
+	if store.digest != expected {
+		t.Fatal("minimal state marker/false not bound canonically")
+	}
+	input.NewCollection = domain.NewCollection{Name: "架空", InitialLookbackMode: "ai"}
+	calls := store.calls
+	if _, err := uc.Update(context.Background(), [32]byte{}, id, key, input); err == nil || store.calls != calls {
+		t.Fatal("state-only accepted configuration")
+	}
+	input.StateOnly = false
+	if _, err := uc.Update(context.Background(), [32]byte{}, id, key, input); err != nil || store.digest == expected {
+		t.Fatal("full state request not isolated", err)
+	}
+	expected = sha256.Sum256([]byte(`{"id":"01ARZ3NDEKTSV4RRFFQ69G5FAV","name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","enabled":false}`))
+	if store.digest != expected {
+		t.Fatal("full false state not bound canonically")
+	}
+}

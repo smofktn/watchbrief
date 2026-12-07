@@ -550,3 +550,11 @@ URL・JSON・cursor等は[#90](https://github.com/smofktn/watchbrief/issues/90)�
 既存編集で保存済み対象を削除予定にし、最後の全体保存で本体や残す対象の明示編集と一括確定する。確認ダイアログは増やさず、取消で対象と配下情報源の下書きを戻す。最後の対象も削除でき、CollectionとScheduleは残る。対象削除時は配下の現在InformationSourceを既存FK CASCADEで削除する。停止中ならqueued/running Jobがあっても削除可能で、作成済みJob/Attempt/Report/input_snapshotと履歴target_id/source_id・名称/URL/本文は保持する。
 
 失敗・競合・結果不明では全体の下書きを保持し、同一要求再試行と最新値からの明示再編集を使う。最新値再編集では他操作で削除された対象と古い削除予定IDを復活させず、認証/route/logoutでは消去する。新規未保存対象の取消は従来どおり。具体契約は通常の実装判断として[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[編集画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)に集約する。Collection有効化/削除・生成/外部取得は含めない。
+
+## CollectionのON/OFF保存（Issue #115）
+
+既存の詳細/編集モードでCollectionの状態を選び、最後の保存で確定する。OFF中は通常設定とONへの変更をまとめて保存できる。ONには削除予定を除いたON対象とScheduleが各1件以上必要で、不足時はONへの切替を無効にし、対象/Scheduleの不足を表示する。新規作成は従来どおりOFFとする。
+
+ON中は通常項目を編集できず、同じ編集モードで状態だけをOFFとして保存してから設定を編集する。状態だけの保存では未変更の旧設定を再検証/書換えせず、前回成功時刻や作成済みJob/Attempt/Report/input_snapshot・予定時刻を変更しない。この保存でJobを作らず、次回予定からの生成は#19の担当とする。
+
+失敗/結果不明では状態を含む全下書きを保持し、同key同本文で再試行する。競合後の最新値再編集は状態と全設定を最新値へ置換し、最新値がONなら状態だけの編集になる。認証/route/logoutでは消去し遅い応答を破棄する。具体的なJSON/状態専用要求は通常の設計判断として[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)・[画面](画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)に集約する。

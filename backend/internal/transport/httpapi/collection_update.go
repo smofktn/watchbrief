@@ -61,6 +61,8 @@ func collectionUpdateHandler(service CollectionUpdater, logger *slog.Logger) htt
 				writeError(w, 409, "update_request_conflict", "同じ更新要求の内容が一致しません。詳細で保存結果を確認してください。")
 			case errors.Is(err, domain.ErrCollectionNotStopped):
 				writeError(w, 409, "collection_not_stopped", "停止中のコレクションだけ編集できます。")
+			case errors.Is(err, domain.ErrCollectionNotReady):
+				writeError(w, 409, "collection_not_ready", "ONのウォッチ対象と生成スケジュールが必要です。")
 			default:
 				logger.Error("collection_update_failed", "operation", "collection_update", "stage", "authenticate_or_save", "result", "failed", "version", "issue-74")
 				writeError(w, 500, "internal_error", "保存結果を確認できません。同じ内容で再試行してください。")
@@ -97,13 +99,25 @@ func readCollectionUpdate(body []byte) (domain.CollectionUpdate, error) {
 		}
 		fields[name] = raw
 	}
-	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) < 5 || len(fields) > 12) {
+	if t, err = d.Token(); err != nil || t != json.Delim('}') || d.Decode(new(any)) != io.EOF || (len(fields) != 2 && len(fields) < 5) || len(fields) > 13 {
 		return input, invalid
 	}
 	if json.Unmarshal(fields["version"], &input.Version) != nil || !domain.ValidCollectionVersion(input.Version) {
 		return input, invalid
 	}
 	delete(fields, "version")
+	if raw, exists := fields["enabled"]; exists {
+		var enabled bool
+		if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) || json.Unmarshal(raw, &enabled) != nil {
+			return input, invalid
+		}
+		input.Enabled = &enabled
+		delete(fields, "enabled")
+		if len(fields) == 0 {
+			input.StateOnly = true
+			return input, nil
+		}
+	}
 	if rawTargets, exists := fields["targets"]; exists {
 		if bytes.Equal(bytes.TrimSpace(rawTargets), []byte("null")) {
 			return input, invalid

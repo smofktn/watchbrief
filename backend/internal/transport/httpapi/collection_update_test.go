@@ -71,7 +71,7 @@ func TestCollectionUpdateBoundary(t *testing.T) {
 		{"no key", body, "", origin, cookie, nil, 400, 0},
 		{"null", "null", key, origin, cookie, nil, 400, 0},
 		{"duplicate", strings.TrimSuffix(body, "}") + `,"version":"2"}`, key, origin, cookie, nil, 400, 0},
-		{"unknown", strings.TrimSuffix(body, "}") + `,"enabled":true}`, key, origin, cookie, nil, 400, 0},
+		{"unknown", strings.TrimSuffix(body, "}") + `,"owner":true}`, key, origin, cookie, nil, 400, 0},
 		{"numeric version", strings.Replace(body, `"version":"1"`, `"version":1`, 1), key, origin, cookie, nil, 400, 0},
 		{"missing", strings.Replace(body, `,"version":"1"`, "", 1), key, origin, cookie, nil, 400, 0},
 		{"null version", strings.Replace(body, `"version":"1"`, `"version":null`, 1), key, origin, cookie, nil, 400, 0},
@@ -86,6 +86,7 @@ func TestCollectionUpdateBoundary(t *testing.T) {
 		{"version conflict", body, key, origin, cookie, domain.ErrUpdateConflict, 409, 1},
 		{"key conflict", body, key, origin, cookie, domain.ErrUpdateRequestConflict, 409, 1},
 		{"enabled", body, key, origin, cookie, domain.ErrCollectionNotStopped, 409, 1},
+		{"not ready", body, key, origin, cookie, domain.ErrCollectionNotReady, 409, 1},
 		{"failure", body, key, origin, cookie, errors.New("private database detail"), 500, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -307,5 +308,29 @@ func TestDeleteTargetIDsStrictJSON(t *testing.T) {
 	}
 	if _, err := readCollectionUpdate([]byte(base + `,"delete_target_ids":[],"delete_target_ids":[]}`)); err == nil {
 		t.Fatal("duplicate root field accepted")
+	}
+}
+
+func TestCollectionStateRequestShapes(t *testing.T) {
+	for _, enabled := range []string{"true", "false"} {
+		minimal := `{"version":"1","enabled":` + enabled + `}`
+		input, err := readCollectionUpdate([]byte(minimal))
+		if err != nil || !input.StateOnly || input.Enabled == nil || input.Validate() != nil {
+			t.Fatal("valid minimal state rejected", err)
+		}
+		full := `{"name":"架空","research_instruction":"","initial_lookback_mode":"ai","initial_lookback_days":null,"version":"1","enabled":` + enabled + `}`
+		input, err = readCollectionUpdate([]byte(full))
+		if err != nil || input.StateOnly || input.Enabled == nil || input.Validate() != nil {
+			t.Fatal("valid full state rejected", err)
+		}
+	}
+	for _, body := range []string{
+		`{"version":"1","enabled":null}`, `{"version":"1","enabled":"false"}`, `{"version":"1","enabled":0}`,
+		`{"version":1,"enabled":false}`, `{"version":"1","enabled":false,"name":"partial"}`,
+		`{"version":"1","enabled":false,"state_only":true}`, `{"version":"1","enabled":false,"enabled":true}`,
+	} {
+		if _, err := readCollectionUpdate([]byte(body)); err == nil {
+			t.Fatalf("invalid state shape accepted %s", body)
+		}
 	}
 }

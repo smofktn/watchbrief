@@ -517,3 +517,7 @@ migration18はwatchbrief_apiへcollection_schedules DELETEだけを追加し、D
 ## 保存済みWatchTarget削除（Issue #112）
 
 migration19はwatchbrief_apiへwatch_targets DELETEだけを付与し、Downは同権限だけを取り消す。対象編集/順序/ON-OFF、情報源/Scheduleの従来権限は保持する。既存watch_targets→information_sourcesのFK CASCADEを使用し、新列/表/FK/索引は不要。対象ID/Collection IDの両条件で削除し、owner lock/停止/版/要求記録を共有する。生成/Report履歴は現在対象へのFKを持たず、履歴IDと本文を変えない。[通信契約](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照する。
+
+## Collection状態保存（Issue #115）
+
+migration20はwatchbrief_apiへcollections.enabled列のUPDATEだけを許可し、Downでは同列だけを取り消す。他の列・配下削除/編集/順序権限は維持する。既存全体versionとcollection_update_requests、owner lock namespace18を再利用し、新表/列/FK/索引は追加しない。状態専用操作はenabled/version/updated_at/要求記録だけを変更し、通常設定の一括保存では版増加後に同じ版で状態だけを反映する。ON対象とScheduleの存在を同じtransactionで確認し、前回成功時刻と全生成/Report履歴は更新しない。[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)を参照する。

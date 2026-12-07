@@ -262,3 +262,9 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 継続委任に従い正本の未完了範囲から選ぶ1件。親設計commit→子#112で最小正常系→設計/実装/試験/Issue全体のセルフレビューと修正・必要再試験→子PRの親統合→main向けPRの最新head CI成功後の統合を行う。唯一の編集者として進め、Issue状態変更・元AWSフォルダー編集・AWS/通常DB操作・新agent/pane/worktree追加は禁止。
 
 対象削除予定→全体保存→再表示を先に通し、配下CASCADEと全履歴保持・最小権限Down/Up、旧要求非復活、所属/認証/CSRF、並べ替え/同時source変更/上限/原子性・並列再送/競合/rollback、取消/最新値再編集/認証消去・秘密/通常DB状態不変とcleanupを隔離DB/Chromiumで確認する。Collection有効化/削除・生成/外部取得は別作業。[正本](product-definition.md#停止中collectionのwatchtarget削除issue-112)・[API](API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)を参照する。
+
+## CollectionのON/OFF保存（Issue #115）
+
+継続委任の採用済み残作業から選ぶ1件。親設計commitから子#115を分岐し、設計/実装/試験/Issue全体をセルフレビューして修正と必要再試験を行い、子PR→親→main向けPRを最新head CI成功後に統合する。唯一の編集者として1件ずつ進め、Issue状態変更・元AWSフォルダー編集・AWS/通常DB操作・新agent/pane/worktree追加は禁止。
+
+不足条件/ON切替無効→OFF中の設定+ON保存→詳細/一覧/再読込・ホームの版反映/最新Report維持→ON中の状態専用OFF保存→設定再編集を通す。最小列権限Down/Up、旧要求互換/状態再送、認証/CSRF/所有者/版・ON条件/原子性、設定/順序との競合・並列再送/rollback、結果不明/下書き保持/最新値再編集/認証消去と遅延破棄、Job非作成・全履歴/前回成功時刻/秘密/通常DB状態不変・cleanupを隔離DB/Chromiumで確認する。Collection削除・Scheduler/Worker/次回計算/外部取得は別作業。[正本](product-definition.md#collectionのonoff保存issue-115)・[API](API仕様/patch-api-collections.md#collection状態への拡張issue-115)・[画面](画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)を参照する。

@@ -40,7 +40,7 @@ watch(() => route.path, () => { editing.value = false }, { flush: 'sync' })
     <CollectionEditor v-else-if="editing && state === 'ready' && data?.selected" :collection="data.selected" @saved="finishEditing" @cancel="finishEditing" />
     <article v-else-if="state === 'ready' && data && data.selected">
       <h3 id="detail-title" tabindex="-1">{{ data.selected.name }}</h3>
-      <Button v-if="!data.selected.enabled" label="編集" @click="startEditing" />
+      <Button label="編集" @click="startEditing" />
       <p>状態：{{ data.selected.enabled ? 'ON' : 'OFF' }}</p>
       <p>調査方針：{{ data.selected.research_instruction || '未設定' }}</p>
       <p>初回の更新確認：{{ data.selected.initial_lookback_mode === 'ai' ? 'AIに任せる' : `${data.selected.initial_lookback_days}日前から` }}</p>
