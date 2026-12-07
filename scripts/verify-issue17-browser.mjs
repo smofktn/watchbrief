@@ -267,6 +267,10 @@ try {
     const { verifyScheduleDelete } = await import('./verify-schedule-delete-browser.mjs')
     issued.push(await verifyScheduleDelete({ checkpoint: value => { phase = 'schedule-delete-' + value }, evaluate, waitFor, navigate, click, submit, fixture, token }))
   }
+  if (fixture.verify_collection_delete) {
+    const { verifyCollectionDelete } = await import('./verify-collection-delete-browser.mjs')
+    issued.push(await verifyCollectionDelete({ checkpoint: value => { phase = 'collection-delete-' + value }, call, evaluate, waitFor, navigate, click, submit, fixture, stopDB, startDB, token }))
+  }
   if (fixture.verify_collection_state) {
     const { verifyCollectionState } = await import('./verify-collection-state-browser.mjs')
     issued.push(await verifyCollectionState({ checkpoint: value => { phase = 'collection-state-' + value }, call, evaluate, waitFor, navigate, click, submit, fixture, stopDB, startDB, token }))

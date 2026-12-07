@@ -50,6 +50,9 @@ func NewHandler(origin string, service LoginService, current CurrentUserService,
 	}
 	mux := http.NewServeMux()
 	if len(collections) > 0 && collections[0] != nil {
+		if deleter, ok := collections[0].(CollectionDeleter); ok {
+			mux.Handle("DELETE /api/collections/{id}", sameOriginHandler(origin, protection, collectionDeleteHandler(deleter, logger)))
+		}
 		if updater, ok := collections[0].(CollectionUpdater); ok {
 			mux.Handle("PATCH /api/collections/{id}", sameOriginHandler(origin, protection, collectionUpdateHandler(updater, logger)))
 		}

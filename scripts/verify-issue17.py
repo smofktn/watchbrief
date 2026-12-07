@@ -35,8 +35,9 @@ def main():
     home = sys.argv[1:] == ['--home']
     markdown = sys.argv[1:] == ['--report-markdown']
     schedule_delete = sys.argv[1:] == ['--schedule-delete']
+    collection_delete = sys.argv[1:] == ['--collection-delete']
     collection_state = sys.argv[1:] == ['--collection-state']
-    schedules = collection_state or schedule_delete or sys.argv[1:] == ['--collection-schedules']
+    schedules = collection_delete or collection_state or schedule_delete or sys.argv[1:] == ['--collection-schedules']
     target_delete = sys.argv[1:] == ['--watch-target-delete']
     source_delete = target_delete or sys.argv[1:] == ['--source-delete']
     sources = schedules or source_delete or sys.argv[1:] == ['--collection-sources']
@@ -289,6 +290,19 @@ def main():
                 isolated_goose('up-to', str(expected_version))
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
                 print('WatchTarget DELETE migration 19 Down/Up: DELETE only removed/restored, prior target INSERT/UPDATE/order/state and source/Schedule DELETE retained, latest restored: passed', flush=True)
+            if collection_delete:
+                isolated_goose('down-to', '20')
+                assert sql("SELECT has_table_privilege('watchbrief_api','app.collections','DELETE')") == 'f'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_api; DO $$ BEGIN BEGIN DELETE FROM app.collections WHERE false; RAISE EXCEPTION 'unexpected DELETE grant'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$; ROLLBACK;")
+                for column in ('name', 'enabled', 'version', 'display_order', 'updated_at'):
+                    assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','" + column + "','UPDATE')") == 't'
+                isolated_goose('up-to', str(expected_version))
+                assert sql("SELECT has_table_privilege('watchbrief_api','app.collections','DELETE')") == 't'
+                for operation in ('SELECT', 'INSERT'):
+                    assert sql("SELECT has_table_privilege('watchbrief_api','app.collection_delete_requests','" + operation + "')") == 't'
+                for operation in ('UPDATE', 'DELETE'):
+                    assert sql("SELECT has_table_privilege('watchbrief_api','app.collection_delete_requests','" + operation + "')") == 'f'
+                print('Collection deletion migration21 Down/Up: only new privileges removed/restored; previous settings/state/order privileges retained: passed', flush=True)
             if collection_state:
                 isolated_goose('down-to', '20')
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','enabled','UPDATE')") == 't'
@@ -468,6 +482,10 @@ def main():
                     target_delete_history = {table: sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') for table in ('generation_jobs', 'generation_attempts', 'reports', 'report_target_results', 'report_facts', 'report_sources', 'fact_sources', 'report_source_failures')}
                     # Both suites add distinct history fixtures before browser checks.
                     source_delete_history = target_delete_history
+                collection_delete_checks = None
+                if collection_delete:
+                    collection_delete_checks = runpy.run_path(str(stage / 'scripts/verify-collection-delete.py'))['verify'](request, sql, token, other_token, logins[0])
+                    collection_delete_history = {table: sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') for table in ('generation_jobs', 'generation_attempts', 'reports', 'report_target_results', 'report_facts', 'report_sources', 'fact_sources', 'report_source_failures')}
                 collection_state_checks = None
                 if collection_state:
                     collection_state_checks = runpy.run_path(str(stage / 'scripts/verify-collection-state.py'))['verify'](request, sql, token, other_token, logins[0])
@@ -539,9 +557,11 @@ def main():
                 # Browser receives private generated fixtures through a mode-600 file.
                 fixture = stage / '.local/browser.json'
                 fixture.write_text(json.dumps(dict(login_id=logins[0], password=passwords[2], ids=ids[logins[0]],
-                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_source_delete=source_delete, source_delete=source_delete_checks, verify_schedules=schedules, verify_collection_state=collection_state, collection_state=collection_state_checks, verify_target_delete=target_delete, target_delete=target_delete_checks, verify_schedule_delete=schedule_delete, schedule_delete=schedule_delete_checks, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
+                                                   origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_source_delete=source_delete, source_delete=source_delete_checks, verify_schedules=schedules, verify_collection_delete=collection_delete, collection_delete=collection_delete_checks, verify_collection_state=collection_state, collection_state=collection_state_checks, verify_target_delete=target_delete, target_delete=target_delete_checks, verify_schedule_delete=schedule_delete, schedule_delete=schedule_delete_checks, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
                 print(run([node_binary, str(ROOT / 'scripts/verify-issue17-browser.mjs'), str(fixture)], timeout=420 if updating else 300), end='', flush=True)
                 tokens.extend(json.loads(fixture.read_text())['browser_tokens'])
+                if collection_delete:
+                    assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in collection_delete_history.items())
                 if collection_state:
                     assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in collection_state_history.items())
                     print('Collection state browser created no generation history and preserved all saved history: passed', flush=True)
