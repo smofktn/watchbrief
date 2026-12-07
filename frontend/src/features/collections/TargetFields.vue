@@ -8,7 +8,7 @@ const emit = defineEmits<{ add: []; delete: [index: number]; remove: [index: num
 <template>
   <section aria-labelledby="targets-title">
     <h4 id="targets-title" tabindex="-1">ウォッチ対象</h4>
-    <p>新しい対象はONで保存します。コレクションは停止中のままです。</p>
+    <p>新しい対象はONで保存します。コレクションの状態も最後の保存で反映します。</p>
     <p>1回に保存できる対象の追加・編集・削除は20行までです。</p>
     <p v-if="targets.every(target => target.deletePending)">{{ targets.length ? 'ウォッチ対象はありません。削除予定は保存後に反映されます。' : 'ウォッチ対象はありません。' }}</p>
     <fieldset v-for="(target, index) in targets" :key="target.id ?? target.clientKey" :disabled="disabled">

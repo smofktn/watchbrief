@@ -1,10 +1,10 @@
-# Collection本体・WatchTarget・情報源・Scheduleの更新（Issue #74・#78・#80・#82）
+# Collection設定・状態の一括更新
 
 ## 採用状況と範囲
 
 版番号と更新要求番号で、先行更新との競合と応答喪失後の再試行を区別する方式に合意した。`PATCH /api/collections/{ULID}` は停止中Collectionの名前・任意の調査方針・初回確認期間を一体として変更する。#78で任意のWatchTarget変更を同じ保存へ追加した。以下の厳密JSON・版の物理型・エラーコード・保存構造は、合意を具体化する実装判断である。
 
-認証・CSRFは[共通API仕様](README.md)に従う。所有者はセッションから決め、他Userと不存在は本文も同じ404とする。対象の追加・名前と補足指示の編集は本APIで扱う。情報源の追加・編集は#80、WatchTargetのON/OFF・並べ替え・保存済み情報源削除は各後段の拡張で扱う。Collection有効化は追加しない。
+認証・CSRFは[共通API仕様](README.md)に従う。所有者はセッションから決め、他Userと不存在は本文も同じ404とする。対象の追加・名前と補足指示の編集は本APIで扱う。情報源の追加・編集は#80、WatchTargetのON/OFF・並べ替え・保存済み情報源削除は各後段の拡張で扱う。Collection状態の保存は[Issue #115の拡張](#collection状態への拡張issue-115)で扱う。
 
 ## 要求
 
@@ -20,9 +20,9 @@
 }
 ```
 
-本体4項目とversionの5項目を必須とし、targets・sources変更配列とschedule変更オブジェクトは任意とする。本体4項目の値・文字数・Unicode・空白・NUL・日数の扱いは[作成APIの入力条件](post-api-collections.md#要求)を維持する。任意方針は空文字、AI方式の日数はnull。versionは取得済みの編集元の版で、1〜9223372036854775807の正規十進文字列（符号・先頭0なし）。JSON数値は拒否し、ブラウザの整数精度に依存させない。
+通常設定要求は本体4項目とversionの5項目を必須とし、targets・sources変更配列とschedule変更オブジェクトは任意とする。本体4項目の値・文字数・Unicode・空白・NUL・日数の扱いは[作成APIの入力条件](post-api-collections.md#要求)を維持する。任意方針は空文字、AI方式の日数はnull。versionは取得済みの編集元の版で、1〜9223372036854775807の正規十進文字列（符号・先頭0なし）。JSON数値は拒否し、ブラウザの整数精度に依存させない。
 
-1MiBの本文上限、不正UTF-8・不対サロゲート・未知/重複/欠落項目・型不正・末尾の別JSONを拒否する。Collection自身のenabled、所有者、display_orderは引き続き受け取らない。対象変更行の任意enabled（Issue #103）と完全target_order（Issue #100）だけを例外として受け付ける。配下はtargets・sources変更配列とschedule変更オブジェクトを受け付ける。
+1MiBの本文上限、不正UTF-8・不対サロゲート・未知/重複/欠落項目・型不正・末尾の別JSONを拒否する。所有者とCollection自身のdisplay_orderは受け取らない。Collection自身のenabledと状態専用形は[Issue #115](#collection状態への拡張issue-115)に従う。対象変更行の任意enabled（Issue #103）と完全target_order（Issue #100）だけを例外として受け付ける。配下はtargets・sources変更配列とschedule変更オブジェクトを受け付ける。
 
 ## 保存と成功応答
 
@@ -40,9 +40,9 @@ versionはその要求が保存した版であり、最新の版を保証しな�
 
 ## 競合・結果不明と再試行
 
-新しい要求の版が古ければ409 update_conflict。入力を残して保存を止め、[編集画面](../画面仕様/コレクション本体の編集.md)で最新値を確認する。自動統合・強制上書きはしない。ONなら409 collection_not_stopped。同一要求番号のID/版/入力が異なれば409 update_request_conflictで、番号を勝手に交換して再送しない。
+新しい要求の版が古ければ409 update_conflict。入力を残して保存を止め、[編集画面](../画面仕様/コレクション本体の編集.md)で最新値を確認する。自動統合・強制上書きはしない。現在ONに対する通常設定要求は409 collection_not_stopped。同一要求番号のID/版/入力が異なれば409 update_request_conflictで、番号を勝手に交換して再送しない。
 
-通信断・timeout・500・不正な成功応答は保存結果不明とし、本文・要求番号を保持して編集を止める。同じ内容で手動再試行する。最初の400/403だけは今回未保存と分かるため修正可能。結果不明後の再試行が400/403でも最初の保存済み可能性は消えず、元要求を維持する。認証済みで処理中の要求は後のログアウト・再設定でも完了し得る。
+通信断・timeout・500・不正な成功応答は保存結果不明とし、本文・要求番号を保持して編集を止める。同じ内容で手動再試行する。最初の400/403と409 collection_not_readyは今回未保存と分かるため修正可能。結果不明後の再試行がこれらの確定拒否でも最初の保存済み可能性は消えず、元要求を維持する。認証済みで処理中の要求は後のログアウト・再設定でも完了し得る。
 
 要求・下書きは画面メモリだけに保持する。離脱・再読み込み・認証状態変更で破棄した後は、詳細で現在値を確認する。新しい編集操作を旧要求の再試行とは扱わない。削除済みCollectionへの再送は404で、復活させない。APIの処理は10秒、画面の要求は15秒で打ち切る。
 
@@ -54,6 +54,7 @@ versionはその要求が保存した版であり、最新の版を保証しな�
 | 401 | unauthenticated | Cookie不正・欠落・重複、sessionなし |
 | 403 | csrf_rejected | Origin欠落・不一致等 |
 | 404 | not_found | 不存在、または他User所有 |
+| 409 | collection_not_ready | 保存後のON対象またはScheduleが不足。全rollback |
 | 409 | update_conflict | 取得後の先行更新、または条件付きUPDATEの不成立 |
 | 409 | collection_not_stopped | 新しい要求の対象がON |
 | 409 | update_request_conflict | 同じ更新要求番号に対して異なるID/版/入力 |

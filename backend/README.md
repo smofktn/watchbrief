@@ -294,3 +294,9 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 既存PATCHのdelete_target_idsと残存集合の完全target_orderを扱い、source明示削除→対象DELETE/CASCADEを先行させて他の編集/追加・版/要求記録まで同じtransactionで確定する。旧成功対象/source追加編集・順序要求で復活させない。migration19はwatch_targets DELETEだけを追加し、Downでも従来の各列INSERT/UPDATEとsource/Schedule削除権限を維持する。[API](../docs/API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)を参照。通常起動/配備への自動migrationは追加しない。
 
 入口は `make verify-watch-target-delete`。使い捨てDB/架空データ/Chromiumと既存Go/Node・Docker/Compose・gooseが必要。補助libsはBROWSER_LIBRARY_PATHで指定できる。既存情報源削除回帰も含め、17/19の権限Down/Up、残存順序と最大order対象削除＋新規追加、source明示削除とCASCADEの併用・残存source編集、ON/OFF対象/最後の対象削除、認証/所属/CSRF・並列再送/競合/rollback・旧要求非復活、対応するqueued/running/succeeded snapshot/履歴IDと全Report保持、画面取消/再編集/応答喪失再試行を検証する。専用環境除去・秘密非混入・通常DBの稼働状態不変まで確認し、通常DBは操作しない。
+
+## CollectionのON/OFF保存（Issue #115）
+
+既存PATCHの通常要求へ任意enabledを追加し、状態/版だけの2項目形も同じusecaseで扱う。ON中の通常設定は拒否し、OFF中の設定+ONは保存後の対象/Schedule存在を検査して全体を原子的に確定する。旧要求digest/replay・本人lock/全体版を維持し、状態専用は設定を再送/修復しない。[API](../docs/API仕様/patch-api-collections.md#collection状態への拡張issue-115)が契約の更新先。migration20はcollections.enabled UPDATEだけを追加し、Downは同列権限だけを戻して状態値は変更しない。新規作成のenabled INSERT拒否とOFF既定は維持する。通常起動/配備への自動適用は追加しない。
+
+入口は `make verify-collection-state`。使い捨てDB/架空データ/Chromiumと既存Go/Node・Docker/Compose・gooseが必要。補助libsはBROWSER_LIBRARY_PATHで指定できる。20 Down/Upと既存権限保持、条件不足/保存後集合の全rollback、設定+ON/最小OFFの8並列再送・1版増加、設定/表示順との競合と旧要求非反転、旧設定の停止・全履歴/前回成功時刻保持/Job非作成、実DB停止・成功応答破棄の正確な再送、最新ON再編集と認証消去、秘密非混入・通常DB状態不変とcleanupを検証する。次回予定からの実生成は#19で扱う。

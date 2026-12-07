@@ -54,8 +54,9 @@ def verify(request, sql, owner_token, other_token, seeded_id):
                 {**current, 'research_instruction': 'a' * 10001}, {**current, 'name': 'a\0'},
                 {**current, 'initial_lookback_days': 0}, {**current, 'initial_lookback_days': 366},
                 {**current, 'initial_lookback_mode': 'ai'}, {**current, 'version': '0'},
-                {**current, 'version': 3}, {**current, 'enabled': True}, {**current, 'display_order': 9}):
+                {**current, 'version': 3}, {**current, 'enabled': 'true'}, {**current, 'display_order': 9}):
         assert update(bad)[0] == 400 and snap() == stable
+    assert update({**current, 'enabled': True})[0] == 409 and snap() == stable
     assert update(current, token=None)[0] == 401
     for origin in ('', 'null', 'https://external.invalid'):
         assert update(current, origin=origin)[0] == 403
@@ -120,7 +121,7 @@ COMMIT;""")
     assert update({**fixture_input, 'name': '履歴を変えない新しい名前', 'version': fixture['version']}, cid=seeded_id)[0] == 200
     assert all(sql('SELECT json_agg(t ORDER BY to_jsonb(t)::text)::text FROM app.' + t + ' t') == value for t, value in snapshots.items())
     assert update({**fixture_input, 'version': detail(seeded_id)['version']}, cid=seeded_id)[0] == 200
-    # enabled is not editable, and an already enabled Collection is rejected.
+    # A normal configuration request still cannot edit an ON Collection.
     sql("UPDATE app.collections SET enabled=true WHERE id='" + collection_id + "'")
     assert update({**current, 'version': '6'})[0] == 409
     sql("UPDATE app.collections SET enabled=false,version=9223372036854775807 WHERE id='" + collection_id + "'")
@@ -133,8 +134,7 @@ COMMIT;""")
     for column in ('name', 'research_instruction', 'initial_lookback_mode', 'initial_lookback_days', 'version', 'updated_at'):
         assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','" + column + "','UPDATE')") == 't'
     assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','display_order','UPDATE')") == 't'
-    for statement in ['UPDATE app.collections SET enabled=true WHERE false',
-                      "UPDATE app.collections SET user_id='00000000000000000000000000' WHERE false", 'DELETE FROM app.collections WHERE false',
+    for statement in ["UPDATE app.collections SET user_id='00000000000000000000000000' WHERE false", 'DELETE FROM app.collections WHERE false',
                       'DELETE FROM app.collection_update_requests WHERE false',
                       'UPDATE app.collection_update_requests SET result_version=99 WHERE false',
                       'UPDATE app.collection_creation_requests SET input_digest=NULL WHERE false']:

@@ -179,3 +179,7 @@ cursorはサーバー値のまま再送し、解読/再生成/URL・storage永�
 ## 保存済みWatchTargetの削除（Issue #112）
 
 対象の削除予定中は名前と配下source数をテキスト表示し、対象/子の入力と並べ替えを隠す。取消で子を含む下書きを戻す。削除予定を除いて対象移動・完全順序とsource変更payloadを作り、対象追加/編集/削除20行とsource明示変更20行を保存時に検証する。最新値再編集では古い削除IDを残さず、認証/route/logoutで消去する。単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-watch-target-delete`。契約は[API](../docs/API仕様/patch-api-collections.md#watchtarget削除への拡張issue-112)・[画面](../docs/画面仕様/コレクション本体の編集.md#保存済みwatchtarget削除issue-112)に集約する。
+
+## CollectionのON/OFF保存（Issue #115）
+
+状態欄は既存本体欄の後ろに置き、OFF通常編集の最初の名前欄へのTab移動を維持する。ON対象/Schedule不足時はON切替を無効にし、ON選択後に条件を失った場合は選択を保持して保存を止める。現在ONなら本体/配下項目をfieldsetで無効化し、版/状態だけで停止する。最新値がONでも状態だけの編集へ再開できる。下書き保持・同key/本文再送、認証/route/logout消去は既存composableを使う。単体は `make frontend-test`、使い捨てDB/Chromiumは `make verify-collection-state`。[API](../docs/API仕様/patch-api-collections.md#collection状態への拡張issue-115)・[画面](../docs/画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)へ契約を集約する。

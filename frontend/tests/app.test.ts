@@ -1048,9 +1048,12 @@ describe('Collection body editing', () => {
     expect(app.text()).not.toContain('遅い対象の下書き')
     expect(localStorage.length + sessionStorage.length).toBe(0)
   })
-  test('enabled collection has no edit action', async () => {
-    const { app } = await start(`/collections/${id}`, (path) => path === '/api/me' ? me() : response({ ...collection, enabled: true }))
-    expect(app.findAll('button').some(b => b.text() === '編集')).toBe(false)
+  test('enabled collection exposes state-only editing while ordinary fields stay disabled', async () => {
+    const { app } = await start(`/collections/${id}`, path => path === '/api/me' ? me() : response({ ...collection, enabled: true }))
+    await click('編集')
+    expect((app.get('#collection-name').element.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    expect((app.get('#collection-enabled').element as HTMLInputElement).disabled).toBe(false)
+    expect(app.text()).toContain('まずOFFを保存してから設定を編集してください')
   })
 })
 
@@ -2414,5 +2417,126 @@ describe('Collection history route and selection', () => {
     await click('もっと読む')
     expect(router.currentRoute.value.fullPath).toBe(`/login?return_to=%2Freports%2Fcollections%2F${id}`)
     expect(app.findAll('.collection-job')).toHaveLength(0)
+  })
+})
+
+describe('Collection state editing', () => {
+  const target = { id: otherId, name: 'ON対象', instruction: '', enabled: true, display_order: 0, sources: [] }
+  const ready = { ...collection, targets: [target], schedule: { id: collectionID2, cron_expression: '0 7 * * *' } }
+  test('disables ON until a target and Schedule exist, atomically saves config and ON, then stops with only state and version', async () => {
+    const attempts: RequestInit[] = []
+    let current = { ...collection, enabled: false, targets: [] as typeof target[], schedule: null as typeof ready.schedule | null }
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') {
+        attempts.push(options)
+        const body = JSON.parse(options.body as string)
+        current = { ...current, enabled: body.enabled, version: String(Number(current.version) + 1), targets: [target], schedule: ready.schedule }
+        return response({ id, version: current.version })
+      }
+      return response(current)
+    })
+    await click('編集')
+    expect((app.get('#collection-enabled').element as HTMLInputElement).disabled).toBe(true)
+    expect(app.text()).toContain('ONのウォッチ対象を1件以上登録')
+    expect(app.text()).toContain('生成スケジュールを登録')
+    await click('対象を追加')
+    await app.get('#target-name-0').setValue('新しいON対象')
+    expect((app.get('#collection-enabled').element as HTMLInputElement).disabled).toBe(true)
+    await app.get('#schedule-cron').setValue('0 7 * * *')
+    expect((app.get('#collection-enabled').element as HTMLInputElement).disabled).toBe(false)
+    await app.get('#collection-enabled').setValue(true)
+    await click('保存')
+    expect(JSON.parse(attempts[0]!.body as string)).toMatchObject({ enabled: true, version: '1', schedule: { id: null, cron_expression: '0 7 * * *' } })
+    expect(current.enabled).toBe(true)
+    await click('編集')
+    expect((app.get('#target-name-0').element.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    await app.get('#collection-enabled').setValue(false)
+    await click('保存')
+    expect(JSON.parse(attempts[1]!.body as string)).toEqual({ version: '2', enabled: false })
+    expect(current.enabled).toBe(false)
+    expect(current.targets).toHaveLength(1)
+    expect(current.schedule).toEqual(ready.schedule)
+  })
+  test('losing ON conditions preserves the chosen state but stops save until corrected or turned OFF', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return response({}, 500) }
+      return response(ready)
+    })
+    await click('編集')
+    await app.get('#collection-enabled').setValue(true)
+    await click('スケジュールを削除')
+    await click('保存')
+    expect(attempts).toHaveLength(0)
+    expect((app.get('#collection-enabled').element as HTMLInputElement).checked).toBe(true)
+    expect((app.get('#collection-enabled').element as HTMLInputElement).disabled).toBe(false)
+    expect(app.text()).toContain('ONにする条件が不足')
+    await app.get('#collection-enabled').setValue(false)
+    await click('保存')
+    expect(JSON.parse(attempts[0]!.body as string).enabled).toBeUndefined()
+    expect(JSON.parse(attempts[0]!.body as string).delete_schedule_id).toBe(collectionID2)
+  })
+  test('readiness rejection preserves editable state/config drafts and creates a fresh request on correction', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return response({ error: { code: 'collection_not_ready' } }, 409) }
+      return response(ready)
+    })
+    await click('編集')
+    await app.get('#collection-enabled').setValue(true)
+    await app.get('#collection-name').setValue('保持する本体')
+    await click('保存')
+    expect((app.get('#collection-enabled').element as HTMLInputElement).checked).toBe(true)
+    expect((app.get('#collection-name').element as HTMLInputElement).value).toBe('保持する本体')
+    expect((app.get('#collection-name').element.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(false)
+    await app.get('#collection-name').setValue('修正した本体')
+    await click('保存')
+    expect(attempts).toHaveLength(2)
+    expect(attempts[1]!.headers).not.toEqual(attempts[0]!.headers)
+    expect(JSON.parse(attempts[1]!.body as string)).toMatchObject({ enabled: true, name: '修正した本体' })
+  })
+  test('latest ON can be restarted for state-only OFF instead of restoring stale config', async () => {
+    const attempts: RequestInit[] = []
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (options.method === 'PATCH') { attempts.push(options); return attempts.length === 1 ? response({ error: { code: 'update_conflict' } }, 409) : response({ id, version: '3' }) }
+      return response(attempts.length ? { ...ready, enabled: true, version: '2', name: '別タブでON' } : ready)
+    })
+    await click('編集')
+    await app.get('#collection-name').setValue('破棄する旧下書き')
+    await click('保存')
+    await click('最新値を確認')
+    await click('最新値で編集し直す')
+    expect((app.get('#collection-name').element as HTMLInputElement).value).toBe('別タブでON')
+    expect((app.get('#collection-name').element.closest('fieldset') as HTMLFieldSetElement).disabled).toBe(true)
+    await app.get('#collection-enabled').setValue(false)
+    await click('保存')
+    expect(JSON.parse(attempts[1]!.body as string)).toEqual({ version: '2', enabled: false })
+  })
+  test('state-only uncertain retry preserves exact payload/key and a late success cannot undo logout', async () => {
+    const attempts: RequestInit[] = []
+    const pending = deferred<Response>()
+    const { app } = await start(`/collections/${id}`, (path, options) => {
+      if (path === '/api/me') { return me() }
+      if (path === '/api/logout') { return response(null, 204) }
+      if (options.method === 'PATCH') { attempts.push(options); return attempts.length === 1 ? response({}, 500) : pending.promise }
+      return response({ ...ready, enabled: true })
+    })
+    await click('編集')
+    await app.get('#collection-enabled').setValue(false)
+    await click('保存')
+    expect(app.findAll('fieldset').every(field => field.attributes('disabled') !== undefined)).toBe(true)
+    await click('同じ内容で再試行')
+    expect(attempts[1]!.body).toBe(attempts[0]!.body)
+    expect(attempts[1]!.headers).toEqual(attempts[0]!.headers)
+    await click('ログアウト')
+    pending.resolve(response({ id, version: '2' }))
+    await flushPromises()
+    expect(app.find('#collection-enabled').exists()).toBe(false)
+    expect(app.find('#edit-title').exists()).toBe(false)
+    expect(localStorage.length + sessionStorage.length).toBe(0)
   })
 })
