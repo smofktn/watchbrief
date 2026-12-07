@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onScopeDispose, ref, watch } from 'vue'
 import CollectionEditor from './CollectionEditor.vue'
 import CollectionDeletion from './CollectionDeletion.vue'
 import Button from 'primevue/button'
 import { RouterLink, useRoute } from 'vue-router'
 import { useCollections } from './useCollections'
+import { useSession } from '../auth/session'
 const editing = ref(false)
 const startEditing = async () => {
   editing.value = true
@@ -18,13 +19,25 @@ const finishEditing = async () => {
   document.getElementById('detail-title')?.focus()
 }
 const route = useRoute()
+const session = useSession()
 const { state, message, data, load } = useCollections()
+let disposed = false
+onScopeDispose(() => { disposed = true })
+const reloadAfterDeletion = async () => {
+  const path = route.path
+  const epoch = session.epoch.value
+  await load()
+  await nextTick()
+  if (disposed || route.path !== path || session.epoch.value !== epoch || session.state.value !== 'authenticated') { return }
+  const target = document.getElementById('collection-delete') ?? document.getElementById('settings-title')
+  target?.focus()
+}
 watch(() => route.path, () => { editing.value = false }, { flush: 'sync' })
 </script>
 
 <template>
   <section class="collection-settings" aria-labelledby="settings-title">
-    <h2 id="settings-title">コレクション設定</h2>
+    <h2 id="settings-title" tabindex="-1">コレクション設定</h2>
     <p v-if="route.path === '/collections'"><RouterLink to="/collections/new">新規作成</RouterLink></p>
     <p v-if="state === 'loading'" role="status">設定を読み込んでいます。</p>
     <template v-else-if="state === 'error'">
@@ -42,7 +55,7 @@ watch(() => route.path, () => { editing.value = false }, { flush: 'sync' })
     <article v-else-if="state === 'ready' && data && data.selected">
       <h3 id="detail-title" tabindex="-1">{{ data.selected.name }}</h3>
       <Button label="編集" @click="startEditing" />
-      <CollectionDeletion :key="data.selected.id + data.selected.version" :id="data.selected.id" :version="data.selected.version" @reload="load()" />
+      <CollectionDeletion :key="data.selected.id + data.selected.version" :id="data.selected.id" :version="data.selected.version" @reload="reloadAfterDeletion" />
       <p>状態：{{ data.selected.enabled ? 'ON' : 'OFF' }}</p>
       <p>調査方針：{{ data.selected.research_instruction || '未設定' }}</p>
       <p>初回の更新確認：{{ data.selected.initial_lookback_mode === 'ai' ? 'AIに任せる' : `${data.selected.initial_lookback_days}日前から` }}</p>

@@ -183,7 +183,7 @@ Terraformを使う方針に合意した後、まずコンソールで手動構�
 
 利用者から設計回答を委任された上ペインの代理判断で採用。既存編集に日本時間raw cronを追加し、本体・対象・情報源と一括保存する。詳細→追加→保存→再読込→式編集→保存/再表示を最小正常系とし、全体版・旧要求互換・原子性・入力保持・認証消去を維持する。契約は[更新API](API仕様/patch-api-collections.md#schedule追加編集)、操作は[編集画面](画面仕様/コレクション本体の編集.md#schedule追加編集issue-82)。
 
-削除・有効化等は#18の後続、次回予定表示は#34、生成/実行は#19、AI/外部取得は#20。#18全体の完了を意味しない。通常DB/本番/EC2への版13適用と配備は別途扱う。
+Schedule削除/Collection状態は[更新API](API仕様/patch-api-collections.md)、Collection削除は[削除API](API仕様/delete-api-collections.md)で扱う。次回予定表示は#34、生成/実行は#19、AI/外部取得は#20。この個別範囲だけで#18全体の完了とはしない。通常DB/本番/EC2への版13適用と配備は別途扱う。
 
 ## 保存済みReportの安全なMarkdown表示
 
@@ -217,7 +217,7 @@ Terraformを使う方針に合意した後、まずコンソールで手動構�
 
 親#18の設計commitを反映後、そのcommitから子#92を作り、PR baseを#18とする。ホームに本人の現在Collectionを既存順で表示し、最新保存済み成功Reportがある場合だけ既存詳細へリンクする。ホームからReport詳細→再読込/手動更新→logoutを最小正常系とし、所有者・空/未生成・最新選択・改名/削除・失敗復旧・認証/遅延破棄を隔離環境で検証する。
 
-当日予定状態は小Issue #94で扱い、並べ替え・Collection削除/有効化は親#18の後続、次回予定は#34とする。生成/外部アクセス/過去Job復元は行わない。親#18全体は未完了。契約は[API](API仕様/get-api-home.md)・[画面](画面仕様/ホーム.md)と関連設計を参照する。
+当日予定状態・Collection順序も現在のHome契約で扱い、Collection状態/削除は各更新/削除契約へ分ける。次回予定は#34とし、生成/外部アクセス/過去Job復元は行わない。親#18全体の受入範囲は[横断確認](collection-workflow-verification.md)で照合する。契約は[API](API仕様/get-api-home.md)・[画面](画面仕様/ホーム.md)と関連設計を参照する。
 
 ## ホームの本日予定状態（Issue #94）
 
@@ -272,3 +272,7 @@ ON/OFF、最新Report導線、本日状態、既存一覧/詳細、作成/編集
 ## Collection削除（Issue #118）
 
 採用済み残作業として確認付きCollection削除を1件選定。設計セルフレビュー後、子ブランチで実装/試験/セルフレビューを行い、子PRの親統合→最新head CI成功後のmain統合を順に進める。Issue状態変更・AWS/通常DB操作・新agent/pane/worktreeは行わない。[契約](API仕様/delete-api-collections.md)。
+
+## 設定と履歴の横断受入確認（Issue #121）
+
+Collection削除の統合後、#18の合意済み範囲を要件/担当契約/実装/既存隔離modeの対応表で照合する。[確認計画](collection-workflow-verification.md)に従い、既存機能を逐次検証して残作業と未確認を整理する。新機能や生成基盤の未決方式を採用せず、結果はIssue/PRへ記録して子/親/mainの統合順と最新head CI確認を守る。Issue状態変更・AWS/通常DB操作・新agent/pane/worktreeは行わない。

@@ -2,7 +2,7 @@
 
 ## 採用状況と範囲
 
-Collection本体から新規保存を通す範囲と、同じ要求の再試行で重複作成しない方式に合意した。以下のJSON、要求番号の形式、入力上限、応答・保存構造は、その範囲を具体化する実装判断である。配下設定の編集、有効化、削除、並べ替えは後続範囲とする。
+Collection本体から新規保存を通す範囲と、同じ要求の再試行で重複作成しない方式に合意した。以下のJSON、要求番号の形式、入力上限、応答・保存構造は、その範囲を具体化する実装判断である。保存後の配下設定編集と有効化は[更新API](patch-api-collections.md)、Collection削除は[削除API](delete-api-collections.md)、Collection順序は[順序API](put-api-collection-order.md)の担当で、POSTへ混ぜない。
 
 `POST /api/collections` は停止中Collectionを作り、既存の[本人限定一覧・詳細](get-api-collections.md)へ接続する。所有者はセッションから決める。Cookie・CSRF・秘密情報の扱いは[共通API仕様](README.md)に従う。
 
