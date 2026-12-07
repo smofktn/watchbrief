@@ -158,7 +158,7 @@ runtime、依存、テーブル、migration、index、権限は追加しない�
 
 既存Vue/Go/SQL+sqlc、session/useResource、Collection全体versionとowner advisory transaction lock namespace 18を再利用する。並べ替えの期待状態と本人の全順序を比較し、`display_order,id` の現状態と各行versionが一致した場合だけ一括保存する。専用要求digest/replay記録と必要列だけのDB権限にmigrationを追加し、runtime・外部依存・表示順一意制約・登録件数上限は追加しない。
 
-Collection削除APIはまだ存在しない。将来追加する場合は同じowner lockを共有し、順序更新との競合を直列化する。ホームのReport主導線/本日件数、既存設定一覧、認証epoch/route/logout消去と遅延破棄は維持する。具体契約は[API](API仕様/put-api-collection-order.md)・[画面](画面仕様/ホーム.md#collection表示順の変更issue-96)を参照する。
+Collection削除APIも同じowner lockを共有し、順序更新との競合を直列化する。ホームのReport主導線/本日件数、既存設定一覧、認証epoch/route/logout消去と遅延破棄は維持する。具体契約は[API](API仕様/put-api-collection-order.md)・[画面](画面仕様/ホーム.md#collection表示順の変更issue-96)を参照する。
 
 ## WatchTarget表示順の一括保存（Issue #100）
 

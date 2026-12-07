@@ -193,7 +193,7 @@ CIには通常の単体試験だけを含め、実DB・Chromiumはこの明示�
 
 ## Collection本体の編集（Issue #74）
 
-版10の明示migration後、停止中Collectionの詳細で「編集」を押し、名前・任意方針・初回確認期間を保存する。通常起動へmigrationは追加しない。詳細URL内で編集を切り替え、保存成功後は現在値をGETする。入力部品は新規作成と共通。配下CRUD・ON/OFF変更・削除・並べ替えは未実装の後続範囲。
+版10の明示migration後、停止中Collectionの詳細で「編集」を押し、名前・任意方針・初回確認期間を保存する。通常起動へmigrationは追加しない。詳細URL内で編集を切り替え、保存成功後は現在値をGETする。入力部品は新規作成と共通。配下CRUD・ON/OFF変更・削除・並べ替えの現在の契約と検証入口は、以下の各機能節と[API一覧](../docs/API仕様/README.md)を参照する。
 
 ```bash
 make verify-collection-update
@@ -300,3 +300,7 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 既存PATCHの通常要求へ任意enabledを追加し、状態/版だけの2項目形も同じusecaseで扱う。ON中の通常設定は拒否し、OFF中の設定+ONは保存後の対象/Schedule存在を検査して全体を原子的に確定する。旧要求digest/replay・本人lock/全体版を維持し、状態専用は設定を再送/修復しない。[API](../docs/API仕様/patch-api-collections.md#collection状態への拡張issue-115)が契約の更新先。migration20はcollections.enabled UPDATEだけを追加し、Downは同列権限だけを戻して状態値は変更しない。新規作成のenabled INSERT拒否とOFF既定は維持する。通常起動/配備への自動適用は追加しない。
 
 入口は `make verify-collection-state`。使い捨てDB/架空データ/Chromiumと既存Go/Node・Docker/Compose・gooseが必要。補助libsはBROWSER_LIBRARY_PATHで指定できる。20 Down/Upと既存権限保持、条件不足/保存後集合の全rollback、設定+ON/最小OFFの8並列再送・1版増加、設定/表示順との競合と旧要求非反転、旧設定の停止・全履歴/前回成功時刻保持/Job非作成、実DB停止・成功応答破棄の正確な再送、最新ON再編集と認証消去、秘密非混入・通常DB状態不変とcleanupを検証する。次回予定からの実生成は#19で扱う。
+
+## 確認付きCollection削除（Issue #118）
+
+明示migration21で削除要求記録と最小権限を追加する。通常起動/配備には混ぜない。契約は[削除API](../docs/API仕様/delete-api-collections.md)。`make verify-collection-delete` は既存Go/Node・Docker/Compose・gooseとChromiumを使い、使い捨てDB/架空データだけで権限Down/Up、所有者/版/稼働Job、CASCADEと履歴FK NULL例外、並列再送/rollback・Job FK両方向競合、確認dialog/復旧再送を検証する。必要な既存補助libsはBROWSER_LIBRARY_PATHへ指定できる。通常DBの稼働状態不変・秘密非混入・専用環境除去も確認し、AWS/通常DB操作は行わない。

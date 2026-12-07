@@ -35,7 +35,7 @@
 
 初回要求は本人の希望順を0から連番の `display_order` として一括更新する。値が変わるCollectionだけ `display_order`・Collection全体 `version`・`updated_at` を更新し、変更なし行は版を増やさない。空/1件や既に同じ順も成功扱いとする。版上限・DB障害・commit失敗は全rollbackする。順序変更と本人/key/digest要求記録のINSERTを同一transactionで確定し、要求記録を先に保存して順序だけ後から失敗する状態を作らない。
 
-新規作成と本体編集で使うowner lock namespace 18を共有する。現行にはCollection削除APIがない。将来削除を実装する場合もこのlockを共有し、順序更新との欠落/復活競合を直列化する。既存 `collection_creation_requests` と `collection_update_requests` のdigest/結果/同一要求再送契約は変更・流用しない。
+新規作成と本体編集で使うowner lock namespace 18を共有する。[Collection削除](delete-api-collections.md)もこのlockを共有し、順序更新との欠落/復活競合を直列化する。既存 `collection_creation_requests` と `collection_update_requests` のdigest/結果/同一要求再送契約は変更・流用しない。
 
 ## 応答・エラー
 

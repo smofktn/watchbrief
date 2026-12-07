@@ -82,7 +82,8 @@ FOR EACH ROW EXECUTE FUNCTION app.verify_creation_failure();""")
         ("SELECT has_column_privilege('watchbrief_api','app.collections','name','INSERT')", 't'),
         ("SELECT has_column_privilege('watchbrief_api','app.collections','enabled','INSERT')", 'f'),
         ("SELECT has_table_privilege('watchbrief_api','app.collections','UPDATE')", 'f'),
-        ("SELECT has_table_privilege('watchbrief_api','app.collections','DELETE')", 'f'),
+        # migration21 permits current-Collection deletion; all other role checks remain.
+        ("SELECT has_table_privilege('watchbrief_api','app.collections','DELETE')", 't'),
         ("SELECT has_table_privilege('watchbrief_api','app.collection_creation_requests','UPDATE')", 'f'),
         ("SELECT has_table_privilege('watchbrief_api','app.collection_creation_requests','DELETE')", 'f'),
         ("SELECT has_table_privilege('watchbrief_api','app.collection_schedules','INSERT')", 'f'),
@@ -93,7 +94,6 @@ FOR EACH ROW EXECUTE FUNCTION app.verify_creation_failure();""")
         assert sql(statement) == expected
     for role, statement in [
         ('watchbrief_api', 'INSERT INTO app.collections(enabled) VALUES(true)'),
-        ('watchbrief_api', 'DELETE FROM app.collections WHERE false'),
         ('watchbrief_api', 'UPDATE app.collection_creation_requests SET input_digest=NULL WHERE false'),
         ('watchbrief_api', 'DELETE FROM app.collection_creation_requests WHERE false'),
         ('watchbrief_api', "INSERT INTO app.watch_targets(name,created_at) VALUES('fictional',now())"),

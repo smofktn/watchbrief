@@ -17,6 +17,7 @@ type Collections struct {
 	Creator   *CreateCollection
 	Updater   *UpdateCollection
 	Reorderer *ReorderCollections
+	Deleter   *DeleteCollection
 }
 
 func (uc Collections) Reorder(ctx context.Context, digest [32]byte, key string, input domain.CollectionOrderInput) error {
@@ -71,4 +72,11 @@ func (uc Collections) Get(ctx context.Context, digest [32]byte, id string) (doma
 		return domain.Collection{}, domain.ErrCollectionStore
 	}
 	return value, err
+}
+
+func (uc Collections) Delete(ctx context.Context, digest [32]byte, id, key string, input domain.CollectionDeletion) error {
+	if uc.Deleter == nil {
+		return domain.ErrCollectionStore
+	}
+	return uc.Deleter.Delete(ctx, digest, id, key, input)
 }

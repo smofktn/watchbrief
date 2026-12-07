@@ -14,6 +14,6 @@
 
 Collection行のFOR UPDATEと既存Job FK挿入のKEY SHAREが競合する。Job側が先ならロック待機後の新しいSQL snapshotでqueued/runningを検出し拒否、削除側が先ならJob挿入は削除確定後FK違反となりJobを残さない。未実装Schedulerそのものの動作確認とは区別する。
 
-現在のSchedule/Target/SourceはFK CASCADE。完了Jobのcollection_idだけを既存FK SET NULLとし、その他のJob/Attempt/Report/snapshot/本文/履歴ID/前回成功時刻を変えない。旧作成/更新/順序/状態の再送で復活させない。本人履歴は日付別/Reportから引き続き閲覧でき、現在Collection前提の履歴APIは404になる。
+現在のSchedule/Target/SourceはFK CASCADE。完了Jobのcollection_idだけを既存FK SET NULLとし、その他のJob/Attempt/Report/snapshot/本文/履歴IDと、残存Collectionの前回成功時刻を変えない。削除したCollection自体の現在行は保持しない。旧作成/更新/順序/状態の再送で復活させない。本人履歴は日付別/Reportから引き続き閲覧でき、現在Collection前提の履歴APIは404になる。
 
 要求記録は本人とkey、対象ID（CollectionへのFKなし）、期待版、正規化入力のSHA-256だけ。作成要求記録と同様に期限削除は追加しない。DELETEの成功判定ができない通信/500/タイムアウト/不正成功応答では同一key/本文を保持して再送する。版競合は最新値の再取得後に再確認し、新keyで操作する。
