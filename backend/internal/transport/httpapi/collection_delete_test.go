@@ -1,10 +1,11 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
@@ -50,7 +51,8 @@ func TestCollectionDeletionHTTP(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service := &deletionResult{collectionResult: &collectionResult{}, err: tc.err}
-			h, err := NewHandler(origin, &loginResult{}, &currentResult{}, &logoutResult{}, slog.New(slog.NewJSONHandler(io.Discard, nil)), service)
+			var logs bytes.Buffer
+			h, err := NewHandler(origin, &loginResult{}, &currentResult{}, &logoutResult{}, slog.New(slog.NewJSONHandler(&logs, nil)), service)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,6 +74,22 @@ func TestCollectionDeletionHTTP(t *testing.T) {
 			}
 			if strings.Contains(w.Body.String(), "private database") {
 				t.Fatal("private error leaked")
+			}
+			if strings.Contains(logs.String(), "private database") || strings.Contains(logs.String(), "00112233-4455-4677-8899-aabbccddeeff") || strings.Contains(logs.String(), r.Header.Get("Cookie")) {
+				t.Fatal("private deletion input logged")
+			}
+			if tc.status == 500 {
+				var entry map[string]any
+				if json.Unmarshal(logs.Bytes(), &entry) != nil {
+					t.Fatal("invalid structured log")
+				}
+				for _, field := range []string{"time", "msg", "operation", "stage", "result", "version"} {
+					if entry[field] == nil || entry[field] == "" {
+						t.Fatal("missing safe log field")
+					}
+				}
+			} else if logs.Len() != 0 {
+				t.Fatal("unexpected deletion input log")
 			}
 		})
 	}
