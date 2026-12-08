@@ -236,3 +236,7 @@ CollectionのONには現在のON対象とScheduleが各1件必要で、OFFには
 ## PostgreSQL待機キューと実行開始（Issue #19・#124）
 
 queued Jobは停止後も処理し、同Collectionのrunningが終わるまで後続を待機する。実行開始はJob runningと最大1 Attemptの作成を原子的に行う。同Attempt IDの結果照合で開始を重複させず、完了済みを再実行へ戻さない。[内部契約](generation-queue.md)は既存Jobの入力/名前/所有者/予定と保存済みReportを変更しない。
+
+## 予定Jobの原子的保存（Issue #130）
+
+予定Job作成の[内部保存契約](generation-enqueue.md)は同Collection/予定の既存Jobを再利用し、新規だけ現在ON・設定version/Schedule一致を確認する。入力固定とJob保存は同一transactionで、OFF/設定変更後も既存入力は変えない。cronによる予定の選定は別の責務とする。

@@ -284,3 +284,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## 生成入力builder（Issue #127）
 
 #124の次は、正本で合意済みの生成入力をJSONへ固定する[内部builder](generation-queue.md#生成入力の構築issue-127)に絞る。親#19への設計commit/pushを起点に子分岐し、正常系・不正/境界・不変性を単体/raceで確認する。DB保存/cron/実Worker/Report保存は後続で、#19全体は未完了。単独担当による別パスのセルフレビューと別人独立レビューを区別する。
+
+## 予定Jobの原子的保存（Issue #130）
+
+#127のbuilderを[予定Jobの原子的保存](generation-enqueue.md)へ接続する。新規保存の設定整合性と同予定の再照合を扱い、専用DBで並列/設定変更・削除競合/rollback/commit応答喪失と最小権限を検証する。子PR→親#19→main向けPRの最新head CI成功後統合を行い、cron起動/実生成と#19全体完了は含めない。

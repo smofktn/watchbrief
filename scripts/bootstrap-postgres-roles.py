@@ -23,6 +23,7 @@ def main():
     subprocess.run([sys.executable, str(root / "scripts/prepare-postgres.py"), "--roles"], check=True)
     sql = (root / "backend/db/bootstrap-local-roles.sql").read_text()
     sql += (root / "backend/db/provision-generation-worker.sql").read_text()
+    sql += (root / "backend/db/provision-generation-scheduler.sql").read_text()
     arguments = ["--single-transaction", "-q", "-c", sql]
     prompts = []
     for role, filename in [

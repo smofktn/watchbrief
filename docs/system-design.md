@@ -1168,4 +1168,8 @@ Schedulerが保存したqueued JobをPostgreSQLからWorkerが取得する方式
 
 ## 生成入力builder（Issue #127）
 
-Schedulerの入力固定を[純粋なdomain builder](generation-queue.md#生成入力の構築issue-127)へ分離する。現在設定の取得とJob保存を担当するadapterは後続で接続し、HTTP/API/通常起動には組み込まない。Workerは保存済みJSONを使う既存方針を維持する。
+Schedulerの入力固定を[純粋なdomain builder](generation-queue.md#生成入力の構築issue-127)へ分離する。現在設定の取得とJob保存は[内部保存adapter](generation-enqueue.md)へ接続し、HTTP/API/通常起動には組み込まない。Workerは保存済みJSONを使う既存方針を維持する。
+
+## 予定Jobの原子的保存（Issue #130）
+
+[予定Job保存基盤](generation-enqueue.md)は既存設定CRUDと共通のowner lockを取り、取得後のfresh snapshotで現在設定を読み、domain builderで固定した入力とJobを一括保存する。将来Schedulerが予定/設定version/Schedule IDを渡す内部usecaseで、cron評価・定期起動・実Worker/Report保存は後続とする。

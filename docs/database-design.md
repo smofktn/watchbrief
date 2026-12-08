@@ -533,3 +533,7 @@ GenerationJobをキューとして再利用し、新表/列は追加しない。
 ## 生成入力builder（Issue #127）
 
 [内部契約](generation-queue.md#生成入力の構築issue-127)のJSON構築だけを追加する。テーブル・制約・権限・migrationを変更しない。Jobと入力の同時保存、整合した現在設定の読取と削除競合の排他は、後続Scheduler adapterで同じtransactionへ接続する必要がある。既存のsnapshot・fixtureは書換えない。
+
+## 予定Jobの原子的保存（Issue #130）
+
+既存GenerationJobの一意制約(collection_id,scheduled_at)・入力不変/整合性triggerを維持し、[内部保存契約](generation-enqueue.md)に従い設定読取とqueued INSERTを同一transactionへ接続する。migration23はScheduler専用roleへ必要なSELECT/INSERTのみを追加し、API/Workerの権限は変えない。role準備は通常起動/migrationから分離する。

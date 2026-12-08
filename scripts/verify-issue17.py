@@ -30,7 +30,8 @@ def free_port():
 
 
 def main():
-    queue_claim = sys.argv[1:] == ['--generation-queue']
+    enqueue = sys.argv[1:] == ['--generation-enqueue']
+    queue_claim = enqueue or sys.argv[1:] == ['--generation-queue']
     daily = sys.argv[1:] == ['--daily-jobs']
     collection_jobs = sys.argv[1:] == ['--collection-jobs']
     pages = sys.argv[1:] == ['--report-pages']
@@ -292,6 +293,16 @@ def main():
                 isolated_goose('up-to', str(expected_version))
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
                 print('WatchTarget DELETE migration 19 Down/Up: DELETE only removed/restored, prior target INSERT/UPDATE/order/state and source/Schedule DELETE retained, latest restored: passed', flush=True)
+            if enqueue:
+                assert sql("SELECT rolcanlogin::text FROM pg_roles WHERE rolname='watchbrief_scheduler'") == 'false'
+                isolated_goose('down-to', '22')
+                assert sql("SELECT has_column_privilege('watchbrief_scheduler','app.generation_jobs','id','INSERT')") == 'f'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_scheduler; DO $$ BEGIN BEGIN SELECT id FROM app.collections; RAISE EXCEPTION 'unexpected SELECT'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$; ROLLBACK;")
+                isolated_goose('up-to', str(expected_version))
+                assert sql("SELECT has_column_privilege('watchbrief_scheduler','app.generation_jobs','id','INSERT')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_jobs','status','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.generation_jobs','id','INSERT')") == 'f'
+                print('Scheduler migration23 Down/Up and default NOLOGIN; API/Worker grants preserved: passed', flush=True)
             if queue_claim:
                 assert sql("SELECT rolcanlogin::text FROM pg_roles WHERE rolname='watchbrief_worker'") == 'false'
                 isolated_goose('down-to', '21')
@@ -471,13 +482,20 @@ def main():
                         secret = (stage / '.local' / filename).read_text().rstrip('\n')
                         return 'postgresql://' + role + ':' + urllib.parse.quote(secret, safe='') + '@127.0.0.1:' + str(db_port) + '/watchbrief?sslmode=disable&connect_timeout=5'
                     owner = sql("SELECT id FROM app.users WHERE login_id='" + logins[0] + "'")
-                    config_path.write_text(json.dumps(dict(admin_dsn=queue_dsn('postgres', 'postgres-admin-password'), worker_dsn=queue_dsn('watchbrief_worker', 'watchbrief-worker-password'), owner_id=owner, project=project)))
+                    config_path.write_text(json.dumps(dict(admin_dsn=queue_dsn('postgres', 'postgres-admin-password'), worker_dsn=queue_dsn('watchbrief_worker', 'watchbrief-worker-password'), scheduler_dsn=queue_dsn('watchbrief_scheduler', 'watchbrief-scheduler-password'), owner_id=owner, project=project)))
                     config_path.chmod(0o600)
                     checked = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationQueue$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
                     labels = {'connections','empty','same_id','distinct','terminal','rollback','ack','advisory','row_lock','future','permissions','history','complete'}
                     stages = [line.removeprefix('queue_stage=') for line in (checked.stdout + '\n' + checked.stderr).splitlines() if line.startswith('queue_stage=') and line.removeprefix('queue_stage=') in labels]
                     if checked.returncode or '--- PASS: TestGenerationQueue' not in checked.stdout or 'complete' not in stages:
                         raise AssertionError('Dedicated queue test failed at ' + (stages[-1] if stages else 'build_or_start') + '; private output suppressed')
+                    if enqueue:
+                        saved = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationEnqueue$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
+                        labels = {'connections','saved','same_slot','eligibility','rollback','ack','update_first','enqueue_first','delete_first','permissions','complete'}
+                        steps = [line for line in saved.stdout.splitlines() if line.startswith('enqueue_stage=') and line.split('=',1)[1] in labels]
+                        if saved.returncode or '--- PASS: TestGenerationEnqueue' not in saved.stdout or 'enqueue_stage=complete' not in steps:
+                            raise AssertionError('Dedicated enqueue test failed at ' + (steps[-1] if steps else 'build_or_start') + '; private output suppressed')
+                        print('Scheduler real connection: atomic snapshot/Job, parallel idempotency, stale/off/deleted guards, edit/delete ordering, rollback/ack recovery, least privilege and immutable history: passed', flush=True)
                     expected = json.loads(sql("SELECT json_agg(json_build_object('id',id,'status',status))::text FROM app.generation_jobs WHERE id BETWEEN '00000000000000000000124000' AND '00000000000000000000124999'"))
                     visible = {row['id']: row for row in json.loads(request('/api/generation-jobs', token)[2])['generation_jobs']}
                     assert expected and all(row['id'] in visible and visible[row['id']]['status'] == row['status'] for row in expected)
