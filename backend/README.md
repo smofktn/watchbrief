@@ -304,3 +304,9 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 ## 確認付きCollection削除（Issue #118）
 
 明示migration21で削除要求記録と最小権限を追加する。通常起動/配備には混ぜない。契約は[削除API](../docs/API仕様/delete-api-collections.md)。`make verify-collection-delete` は既存Go/Node・Docker/Compose・gooseとChromiumを使い、使い捨てDB/架空データだけで権限Down/Up、所有者/版/稼働Job、CASCADEと履歴FK NULL例外、並列再送/rollback・Job FK両方向競合、確認dialog/復旧再送を検証する。必要な既存補助libsはBROWSER_LIBRARY_PATHへ指定できる。通常DBの稼働状態不変・秘密非混入・専用環境除去も確認し、AWS/通常DB操作は行わない。
+
+## PostgreSQLキューの実行開始（Issue #124）
+
+内部契約は[生成キュー](../docs/generation-queue.md)。Worker専用のNOLOGINロールを新規bootstrapで準備する。既存環境では管理者が `make db-provision-generation-worker` を明示実行し、その後migration22を適用する。どちらも通常起動へ混ぜず、既存ロール/資格情報を上書きしない。Worker実プロセスと通常環境のLOGIN/資格情報注入は後続の対象で、現段階では起動しない。
+
+`make verify-generation-queue` は専用使い捨てDB/架空データでWorkerのLOGINを一時設定し、実接続で同ID並列再送・Collection直列/独立・ロック/未来/OFF・rollback/commit応答不明の再照合・権限Down/Up/拒否・元の履歴不変とAPI状態表示を確認する。既存Chromiumで基本画面も確認し、ログ秘密非混入、専用環境除去、通常DBの稼働メタデータ不変を検証する。必要な既存補助libはBROWSER_LIBRARY_PATHへ指定する。管理者DSN/Worker資格情報は専用mode0600ファイルだけで渡し、出力・Gitに含めない。検証結果と未確認はIssue/PRへ記録する。
