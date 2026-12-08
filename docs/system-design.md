@@ -1165,3 +1165,7 @@ API/usecase/storeの既存責務を保ち、本人advisory lockとCollection行F
 ## PostgreSQL待機キューと実行開始（Issue #19・#124）
 
 Schedulerが保存したqueued JobをPostgreSQLからWorkerが取得する方式を採用する。最初は[内部claim基盤](generation-queue.md)でJob runningとAttempt作成を同一transactionにし、Collection advisory lockとJob行ロックで直列化する。API/画面・通常起動へ生成処理を混ぜず、実プロセス接続は後続とする。
+
+## 生成入力builder（Issue #127）
+
+Schedulerの入力固定を[純粋なdomain builder](generation-queue.md#生成入力の構築issue-127)へ分離する。現在設定の取得とJob保存を担当するadapterは後続で接続し、HTTP/API/通常起動には組み込まない。Workerは保存済みJSONを使う既存方針を維持する。

@@ -280,3 +280,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## PostgreSQL待機キューと実行開始（Issue #19・#124）
 
 #19の最初の小Issueを#124の[Job実行開始基盤](generation-queue.md)に絞る。親への設計commit/push→子分岐→設計/実装/試験セルフレビューと修正→子PR/親統合→最新head CI成功後main統合を順に行う。Worker本体・Scheduler・停止監視は次の小Issueで接続し、#19全体未完了を維持する。Issue状態/AWS/通常DB/元AWSフォルダー/new agent/pane/worktreeは変更しない。
+
+## 生成入力builder（Issue #127）
+
+#124の次は、正本で合意済みの生成入力をJSONへ固定する[内部builder](generation-queue.md#生成入力の構築issue-127)に絞る。親#19への設計commit/pushを起点に子分岐し、正常系・不正/境界・不変性を単体/raceで確認する。DB保存/cron/実Worker/Report保存は後続で、#19全体は未完了。単独担当による別パスのセルフレビューと別人独立レビューを区別する。

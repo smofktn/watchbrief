@@ -215,6 +215,7 @@ Schedulerが停止するなどしてJob自体が作成されなかった場合�
 - SchedulerはJob作成時点の生成入力をスナップショットとして組み立て、Jobの `input_snapshot` JSONカラムへ保存する。Job本体とスナップショットは同じDBトランザクションで保存し、スナップショットを作成・検証・保存できなければJobも作成しない。
 - `input_snapshot` には `schema_version`、調査方針、初回の更新確認期間の決め方、Job作成時点で有効なWatchTargetのID・名前・補足指示・表示順、各InformationSourceのID・名前・URL・補足指示を含める。日数指定の場合は指定日数も含める。JSON内のIDはJob作成時の値をコピーした履歴であり、現在設定への外部キーとして扱わない。cron式、認証情報、token、secretは含めない。Collection名はJobの `collection_name` を使う。
 - Job作成後の `input_snapshot` は変更しない。workerは現在のCollection設定ではなく、このスナップショットを読み込む。Collection、WatchTarget、InformationSourceの変更は、その後に作られるJobから反映する。
+- 生成入力JSONの構築は[内部builder契約](generation-queue.md#生成入力の構築issue-127)へ分離する。builder単体ではJobを保存・生成せず、同一transactionへの接続は後続で扱う。
 - コレクションをOFFにすると、以後のcron起動では新しいジョブを積まない。すでに待機中または実行中のジョブは、そのまま完了させる。
 - 待機中または実行中のJobがある間はコレクションを削除できない。すべてのJobが `succeeded` または `failed` になった後は削除できる。
 - 生成にはtimeoutを設定する。timeoutした生成は失敗として終了させ、後続の待機ジョブを進める。
