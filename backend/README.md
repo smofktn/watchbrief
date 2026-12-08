@@ -310,3 +310,9 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 内部契約は[生成キュー](../docs/generation-queue.md)。Worker専用のNOLOGINロールを新規bootstrapで準備する。既存環境では管理者が `make db-provision-generation-worker` を明示実行し、その後migration22を適用する。どちらも通常起動へ混ぜず、既存ロール/資格情報を上書きしない。Worker実プロセスと通常環境のLOGIN/資格情報注入は後続の対象で、現段階では起動しない。
 
 `make verify-generation-queue` は専用使い捨てDB/架空データでWorkerのLOGINを一時設定し、実接続で同ID並列再送・Collection直列/独立・ロック/未来/OFF・rollback/commit応答不明の再照合・権限Down/Up/拒否・元の履歴不変とAPI状態表示を確認する。既存Chromiumで基本画面も確認し、ログ秘密非混入、専用環境除去、通常DBの稼働メタデータ不変を検証する。必要な既存補助libはBROWSER_LIBRARY_PATHへ指定する。管理者DSN/Worker資格情報は専用mode0600ファイルだけで渡し、出力・Gitに含めない。検証結果と未確認はIssue/PRへ記録する。
+
+## 生成入力snapshot builder（Issue #127）
+
+`internal/domain.BuildGenerationSnapshot` は有効対象・配下情報源・調査/初回lookback方針を検証して独立したJSONを返す。Collection全体をJSON化せず、[内部契約](../docs/generation-queue.md#生成入力の構築issue-127)の許可項目だけをコピーする。`ErrGenerationSnapshot` は入力を含まない固定エラー。JSONと元設定は私有データで、ログやAPI応答へ展開しない。
+
+既存のルート `make backend-test` / `make check` に単体/race試験を含める。新しい依存・DB接続・検証用資格情報は不要。Job作成/設定読取transaction/実Workerへの接続と隔離DB・Chromiumでの一連の生成確認は後続であり、この純粋builderの試験を実生成成功とは扱わない。通常DB/既存fixture/historyは変更しない。
