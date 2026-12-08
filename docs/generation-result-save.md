@@ -13,13 +13,13 @@ usecaseはJob ID、Attempt ID、Report一式のIDと構造化データ、組立�
 ## 成功確定
 
 1. AttemptとJobをtransaction内でロックし、同じJobへ属し双方が`running`であることを確認する。Attemptの開始時刻とJobの予定/登録時刻も読む。
-2. `updates_started_at <= started_at <= finished_at`と、登録時刻以前にAttemptが開始されていないことを確認する。Report配下の行を固定順でINSERTする。
+2. `updates_started_at <= started_at <= finished_at`、`finished_at >= heartbeat_at`、登録時刻以前にAttemptが開始されていないことを確認する。Report配下の行を固定順でINSERTする。
 3. Attemptを`succeeded`、Jobを`succeeded`へ変更し、Attemptのheartbeat/finishedを確定時刻にそろえる。
 4. Commitし、遅延制約triggerで成功AttemptとReportの1対1、Job/Attempt状態一致、入力・履歴整合を最終検証する。
 
 同じAttempt ID/Report IDが再送された場合、既存成功を再利用して重複保存しない。commit応答不明なら別read transactionでAttemptとReport IDを照合し、同じIDの成功済み結果なら成功として返す。既存成功と異なるReport ID、失敗済みAttempt、停止監視等で既に終端化されたJob/Attemptは成功へ戻さず固定エラーとする。これにより成功保存と将来の停止監視は同じAttempt row lockで競合を直列化できる。
 
-Report、配下の構造化行、Attempt/Jobの状態更新のどこかが失敗した場合は成功transaction全体をrollbackする。commit応答不明なら先に結果を再読込し、同じReport IDの成功が確定済みなら成功として返す。それ以外は別transactionで両方がまだ`running`の場合に限りAttempt/Jobを`failed`、`failure_type=persistence_error`、`finished_at`を注入時刻として確定する。別transactionも失敗した場合は固定エラーを返し、原因と記録失敗を呼出元へ伝える。秘密/入力を含まない構造化ログの配線は呼出元側の後続Worker作業で扱う。
+Report、配下の構造化行、Attempt/Jobの状態更新のどこかが失敗した場合は成功transaction全体をrollbackする。commit応答不明なら先に結果を再読込し、同じReport IDの成功が確定済みなら成功として返す。それ以外は別transactionで両方がまだ`running`の場合に限りAttempt/Jobを`failed`、`failure_type=persistence_error`、Attemptのheartbeat/finishedを注入時刻として確定する。時刻が最後のheartbeatより前なら状態を変更しない。別transactionも失敗した場合は固定エラーを返す。失敗原因の記録を含む構造化ログの配線は、秘密/入力を除外する#7の後続作業で扱う。
 
 ## DB権限
 
