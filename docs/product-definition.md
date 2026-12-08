@@ -418,7 +418,7 @@ AWSの構築・運用を行う人の日常ログインにはIAM Identity Center�
 初期MVPの要件を実現するため、担当Issueの実装時に具体化する。詳細未決定は要件の延期を意味しない。
 
 - パスワード再設定の本番管理接続・資格情報注入・運用確認。ローカル実装・入力・権限・競合制御は[管理コマンドの詳細](password-reset.md)で具体化済み。
-- 生成処理のキュー、timeout値、heartbeatの更新・停止判定間隔、監視処理、各 `failure_type` の技術的な判定規則。 [Issue #7](https://github.com/smofktn/watchbrief/issues/7)で設計し、#19・#22へ引き継ぐ。
+- 生成処理のtimeout値、heartbeatの更新・停止判定間隔、監視処理、各 `failure_type` の技術的な判定規則。 [Issue #7](https://github.com/smofktn/watchbrief/issues/7)で設計し、#19・#22へ引き継ぐ。
 - Cookie・CSRF・共通パスワードハッシュの実装詳細は、[Issue #53の基本設計](system-design.md#issue-53の基本設計)から必要な単位で具体化する。[旧AI案](auth-implementation.md)だけを採用理由にはしない。ログアウト・再設定等は引き続き[システム設計の引き継ぎ表](system-design.md#実装構築への引き継ぎと依存関係)に従って後続Issueで実装・検証する。
 
 ## 将来的な仕様と未決定事項
@@ -562,3 +562,7 @@ ON中は通常項目を編集できず、同じ編集モードで状態だけを
 ## Collection削除の具体化（Issue #118）
 
 確認付きの物理削除はON/OFFによらず、稼働中Jobがない場合に行う。完了済み履歴を残す要件を維持する。通信結果不明の再送と全体版競合を扱い、最新値の確認後に削除を再確認する。具体的な契約は[削除API](API仕様/delete-api-collections.md)と[確認画面](画面仕様/コレクションの削除.md)に置く。
+
+## PostgreSQL待機キューと実行開始（Issue #19・#124）
+
+既存PostgreSQLのGenerationJob表を待機キューとして採用する。利用者のUX・テスト容易性・実装コスト優先の判断委任に基づく。画面の4状態/履歴・Collection単位直列化を維持し、追加サービスは設けない。内部取り出し/再送/権限は[キュー契約](generation-queue.md)へ具体化する。timeout等の未決値や外部生成は別途扱う。
