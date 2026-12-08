@@ -15,7 +15,7 @@ export APP_ORIGIN API_ADDR API_PASSWORD_FILE LOGIN_ID DB_PASSWORD_FILE
 CURRENT_PACKAGES := ./...
 COVERAGE_DIR := $(PROJECT_ROOT)/.local/coverage/backend
 
-.PHONY: verify-home verify-daily-jobs verify-collection-jobs verify-report-pages seed-report-pages verify-report-markdown seed-markdown-reports verify-collection-schedules verify-collection-sources verify-collection-source-delete verify-schedule-delete verify-watch-target-delete verify-collection-delete verify-collection-state verify-collection-targets verify-watch-target-order verify-watch-target-toggle verify-collection-update verify-collection-creation verify-issue17 help deps dev build build-api build-user-create build-password-reset password-reset verify-password-reset db-provision-password-resetter user-create fmt test coverage test-db benchmark-password check-input verify-user-create verify-login-api verify-logout-api seed-collections verify-collections-api seed-reports verify-reports-api tools-install goose-install sqlc-install sqlc-generate sqlc-vet goose-validate db-prepare db-up db-stop db-status db-bootstrap db-migrate db-migration-status db-version db-verify
+.PHONY: verify-generation-queue db-provision-generation-worker verify-home verify-daily-jobs verify-collection-jobs verify-report-pages seed-report-pages verify-report-markdown seed-markdown-reports verify-collection-schedules verify-collection-sources verify-collection-source-delete verify-schedule-delete verify-watch-target-delete verify-collection-delete verify-collection-state verify-collection-targets verify-watch-target-order verify-watch-target-toggle verify-collection-update verify-collection-creation verify-issue17 help deps dev build build-api build-user-create build-password-reset password-reset verify-password-reset db-provision-password-resetter user-create fmt test coverage test-db benchmark-password check-input verify-user-create verify-login-api verify-logout-api seed-collections verify-collections-api seed-reports verify-reports-api tools-install goose-install sqlc-install sqlc-generate sqlc-vet goose-validate db-prepare db-up db-stop db-status db-bootstrap db-migrate db-migration-status db-version db-verify
 
 help:
 	@printf '%s\n' \
@@ -36,6 +36,8 @@ help:
 	  '  make verify-schedule-delete   使い捨てDB/ChromiumでSchedule削除・履歴保持・再送を検証' \
 	  '  make verify-watch-target-delete  使い捨てDB/Chromiumで対象削除/CASCADE・順序・履歴保持を検証' \
 	  '  make verify-collection-delete  使い捨てDB/ChromiumでCollection削除・Job排他・履歴保持を検証' \
+	  '  make verify-generation-queue  使い捨てDBで実行開始・並列/再送/権限を検証' \
+	  '  make db-provision-generation-worker  管理用の明示Worker NOLOGINロール準備' \
 	  '  make verify-collection-state   使い捨てDB/ChromiumでCollection ON/OFF・条件・再送/競合を検証' \
 	  '  make verify-collection-targets   使い捨てDBで本体・対象の一括保存と画面を検証' \
 	  '  make verify-watch-target-order    使い捨てDB/ChromiumでWatchTargetの一括並べ替えと互換性を検証' \
@@ -248,3 +250,9 @@ verify-collection-state: build
 
 verify-collection-delete: build
 	cd "$(PROJECT_ROOT)" && $(PYTHON) scripts/verify-issue17.py --collection-delete
+
+verify-generation-queue: build
+	cd "$(PROJECT_ROOT)" && $(PYTHON) scripts/verify-issue17.py --generation-queue
+
+db-provision-generation-worker:
+	cd "$(PROJECT_ROOT)" && $(PYTHON) scripts/provision-generation-worker.py

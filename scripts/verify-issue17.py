@@ -17,6 +17,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 from http.cookies import SimpleCookie
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +30,7 @@ def free_port():
 
 
 def main():
+    queue_claim = sys.argv[1:] == ['--generation-queue']
     daily = sys.argv[1:] == ['--daily-jobs']
     collection_jobs = sys.argv[1:] == ['--collection-jobs']
     pages = sys.argv[1:] == ['--report-pages']
@@ -46,7 +48,7 @@ def main():
     target_order = target_toggle or sys.argv[1:] == ['--watch-target-order']
     updating = target_order or targets or sys.argv[1:] == ['--collection-update']
     creation = updating or sys.argv[1:] == ['--collection-creation']
-    if sys.argv[1:] and not (creation or markdown or pages or daily or collection_jobs or home or target_order):
+    if sys.argv[1:] and not (queue_claim or creation or markdown or pages or daily or collection_jobs or home or target_order):
         raise SystemExit('Unknown verification mode.')
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='watchbrief-issue17-') as directory:
@@ -290,6 +292,18 @@ def main():
                 isolated_goose('up-to', str(expected_version))
                 assert sql('SELECT max(version_id) FROM app.goose_db_version WHERE is_applied') == str(expected_version)
                 print('WatchTarget DELETE migration 19 Down/Up: DELETE only removed/restored, prior target INSERT/UPDATE/order/state and source/Schedule DELETE retained, latest restored: passed', flush=True)
+            if queue_claim:
+                assert sql("SELECT rolcanlogin::text FROM pg_roles WHERE rolname='watchbrief_worker'") == 'false'
+                isolated_goose('down-to', '21')
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_jobs','status','UPDATE')") == 'f'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_worker; DO $$ BEGIN BEGIN UPDATE app.generation_jobs SET status=status WHERE false; RAISE EXCEPTION 'unexpected claim privilege'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$; ROLLBACK;")
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.collections','enabled','UPDATE')") == 't'
+                isolated_goose('up-to', str(expected_version))
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_jobs','status','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.collections','version','UPDATE')") == 'f'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.reports','body_markdown','SELECT')") == 'f'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.generation_jobs','status','UPDATE')") == 'f'
+                print('Queue migration22 Down/Up: Worker claim removed/restored, API/config/history privileges preserved; default NOLOGIN: passed', flush=True)
             if collection_delete:
                 isolated_goose('down-to', '20')
                 assert sql("SELECT has_table_privilege('watchbrief_api','app.collections','DELETE')") == 'f'
@@ -450,6 +464,27 @@ def main():
                 for path, data in (('/api/login', {'login_id': logins[0], 'password': passwords[0]}), ('/api/logout', {})):
                     for invalid_origin in (None, 'null', 'https://external.invalid'):
                         assert request(path, token, data, invalid_origin)[0] == 403
+                if queue_claim:
+                    script('prepare-queue-verification.py')
+                    config_path = stage / '.local/queue-verification.json'
+                    def queue_dsn(role, filename):
+                        secret = (stage / '.local' / filename).read_text().rstrip('\n')
+                        return 'postgresql://' + role + ':' + urllib.parse.quote(secret, safe='') + '@127.0.0.1:' + str(db_port) + '/watchbrief?sslmode=disable&connect_timeout=5'
+                    owner = sql("SELECT id FROM app.users WHERE login_id='" + logins[0] + "'")
+                    config_path.write_text(json.dumps(dict(admin_dsn=queue_dsn('postgres', 'postgres-admin-password'), worker_dsn=queue_dsn('watchbrief_worker', 'watchbrief-worker-password'), owner_id=owner, project=project)))
+                    config_path.chmod(0o600)
+                    checked = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationQueue$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
+                    labels = {'connections','empty','same_id','distinct','terminal','rollback','ack','advisory','row_lock','future','permissions','history','complete'}
+                    stages = [line.removeprefix('queue_stage=') for line in (checked.stdout + '\n' + checked.stderr).splitlines() if line.startswith('queue_stage=') and line.removeprefix('queue_stage=') in labels]
+                    if checked.returncode or '--- PASS: TestGenerationQueue' not in checked.stdout or 'complete' not in stages:
+                        raise AssertionError('Dedicated queue test failed at ' + (stages[-1] if stages else 'build_or_start') + '; private output suppressed')
+                    expected = json.loads(sql("SELECT json_agg(json_build_object('id',id,'status',status))::text FROM app.generation_jobs WHERE id BETWEEN '00000000000000000000124000' AND '00000000000000000000124999'"))
+                    visible = {row['id']: row for row in json.loads(request('/api/generation-jobs', token)[2])['generation_jobs']}
+                    assert expected and all(row['id'] in visible and visible[row['id']]['status'] == row['status'] for row in expected)
+                    foreign = json.loads(request('/api/generation-jobs', other_token)[2])['generation_jobs']
+                    assert not any(row['id'] in {item['id'] for item in expected} for row in foreign)
+                    queue_history = {table: sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') for table in ('generation_jobs', 'generation_attempts', 'reports')}
+                    print('Queue real Worker connection/race: same-ID recovery, Collection serialization/independence, FIFO/locks, OFF/future, rollback/commit-ack recovery, least privilege/history and API owner/status: passed', flush=True)
                 if creation:
                     runpy.run_path(str(stage / 'scripts/verify-collection-creation.py'))['verify'](request, sql, token, other_token)
                 if updating:
@@ -560,6 +595,9 @@ def main():
                                                    origin=origin, project=project, api_port=api_port, verify_creation=creation, verify_update=updating, verify_targets=targets, verify_target_order=target_order, verify_target_toggle=target_toggle, verify_sources=sources, verify_source_delete=source_delete, source_delete=source_delete_checks, verify_schedules=schedules, verify_collection_delete=collection_delete, collection_delete=collection_delete_checks, verify_collection_state=collection_state, collection_state=collection_state_checks, verify_target_delete=target_delete, target_delete=target_delete_checks, verify_schedule_delete=schedule_delete, schedule_delete=schedule_delete_checks, verify_markdown=markdown, verify_pages=pages, verify_daily=daily, verify_collection_jobs=collection_jobs, verify_home=home, home=home_checks)))
                 print(run([node_binary, str(ROOT / 'scripts/verify-issue17-browser.mjs'), str(fixture)], timeout=420 if updating else 300), end='', flush=True)
                 tokens.extend(json.loads(fixture.read_text())['browser_tokens'])
+                if queue_claim:
+                    assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in queue_history.items())
+                    print('Queue verification/browser preserved final Job/Attempt/Report history: passed', flush=True)
                 if collection_delete:
                     assert all(sql("SELECT coalesce(json_agg(t ORDER BY id)::text,'[]') FROM app." + table + ' t') == value for table, value in collection_delete_history.items())
                 if collection_state:
