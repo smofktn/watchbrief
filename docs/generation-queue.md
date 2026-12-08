@@ -35,4 +35,4 @@ watchbrief_workerをAPIから分離したNOLOGINの最小権限ロールとし�
 
 ## 後続へ残すこと
 
-予定Jobの原子的保存は[#130](generation-enqueue.md)へ接続した。cron時刻計算/有効化後の次回予定からのScheduler起動、Worker本体の生成/Report保存・heartbeat・停止監視は後続子Issueで接続する。timeout/heartbeatの具体値、プロバイダー、外部取得をこの基盤で決定しない。#19全体完了・実生成成功・通常DB/AWSで動作確認済みとは扱わない。
+予定Jobの原子的保存は[#130](generation-enqueue.md)、指定候補分とのSchedule接続は[#136](generation-enqueue.md)へ接続した。検証済み結果のReport/成功状態の原子的保存は[#139](generation-result-save.md)で扱う。cron時刻計算/有効化後の次回予定からのScheduler起動、Worker本体の生成・heartbeat・停止監視は後続子Issueで接続する。timeout/heartbeatの具体値、プロバイダー、外部取得をこの基盤で決定しない。#19全体完了・実生成成功・通常DB/AWSで動作確認済みとは扱わない。
