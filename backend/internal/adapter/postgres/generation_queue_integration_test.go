@@ -281,7 +281,7 @@ func TestGenerationQueue(t *testing.T) {
 		t.Fatal("future scheduled eligibility failed")
 	}
 	stage("permissions")
-	for _, q := range []string{"SELECT password_hash FROM app.users", "SELECT token_hash FROM app.auth_sessions", "SELECT name FROM app.collections", "SELECT body_markdown FROM app.reports", "UPDATE app.collections SET version=version WHERE false", "UPDATE app.generation_jobs SET input_snapshot=input_snapshot WHERE false", "DELETE FROM app.generation_jobs WHERE false", "INSERT INTO app.generation_jobs(id) SELECT '00000000000000000000124999' WHERE false", "UPDATE app.generation_attempts SET heartbeat_at=heartbeat_at WHERE false", "DELETE FROM app.generation_attempts WHERE false", "CREATE TABLE app.verify_forbidden_worker(id text)", "SET ROLE watchbrief_api"} {
+	for _, q := range []string{"SELECT password_hash FROM app.users", "SELECT token_hash FROM app.auth_sessions", "SELECT name FROM app.collections", "SELECT body_markdown FROM app.reports", "UPDATE app.collections SET version=version WHERE false", "UPDATE app.generation_jobs SET input_snapshot=input_snapshot WHERE false", "DELETE FROM app.generation_jobs WHERE false", "INSERT INTO app.generation_jobs(id) SELECT '00000000000000000000124999' WHERE false", "UPDATE app.generation_attempts SET started_at=started_at WHERE false", "DELETE FROM app.generation_attempts WHERE false", "CREATE TABLE app.verify_forbidden_worker(id text)", "SET ROLE watchbrief_api"} {
 		tx, e := worker.Begin(ctx)
 		if e != nil {
 			t.Fatal("permission begin failed")

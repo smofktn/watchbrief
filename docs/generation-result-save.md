@@ -12,7 +12,7 @@ usecaseはJob ID、Attempt ID、Report一式のIDと構造化データ、組立�
 
 ## 成功確定
 
-1. AttemptとJobをtransaction内でロックし、同じJobへ属し双方が`running`であることを確認する。Attemptの開始時刻とJobの予定/登録時刻も読む。
+1. Attempt、Jobの順にtransaction内で同じ`status`値を書き戻して行ロックを取得し、同じJobへ属し双方が`running`であることを確認する。Workerの列単位UPDATE権限を広げずに直列化するための更新で、状態値自体は変えない。Attemptの開始時刻とJobの予定/登録時刻も読む。
 2. `updates_started_at <= started_at <= finished_at`、`finished_at >= heartbeat_at`、登録時刻以前にAttemptが開始されていないことを確認する。Report配下の行を固定順でINSERTする。
 3. Attemptを`succeeded`、Jobを`succeeded`へ変更し、Attemptのheartbeat/finishedを確定時刻にそろえる。
 4. Commitし、遅延制約triggerで成功AttemptとReportの1対1、Job/Attempt状態一致、入力・履歴整合を最終検証する。
@@ -23,7 +23,7 @@ Report、配下の構造化行、Attempt/Jobの状態更新のどこかが失敗
 
 ## DB権限
 
-Worker roleへReport本体と配下テーブルの必要列INSERT、Attemptの最小列UPDATE（heartbeat/finished/status/failure_type）、既存Job status UPDATEだけを追加する。既存のSELECT/claim権限は維持し、設定、認証、Report本文の読取API境界、DDL、削除・再割当は付与しない。新規DBと既存DBのrole準備は既存の明示手順を使い、LOGIN資格情報をmigrationで作成・変更しない。追加権限だけを撤回するDownと、実Worker roleでのDown/Up検証を含める。
+Worker roleへReport本体と配下テーブルの必要列INSERT、Attemptの最小列UPDATE（heartbeat/finished/status/failure_type）と完成時刻比較用のheartbeat SELECT、既存Job status UPDATEだけを追加する。既存のSELECT/claim権限は維持し、設定、認証、Report本文の読取API境界、DDL、削除・再割当は付与しない。新規DBと既存DBのrole準備は既存の明示手順を使い、LOGIN資格情報をmigrationで作成・変更しない。追加権限だけを撤回するDownと、実Worker roleでのDown/Up検証を含める。
 
 ## 最初の確認と範囲外
 
