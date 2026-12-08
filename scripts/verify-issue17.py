@@ -302,7 +302,17 @@ def main():
                 assert sql("SELECT has_column_privilege('watchbrief_scheduler','app.generation_jobs','id','INSERT')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_jobs','status','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_api','app.generation_jobs','id','INSERT')") == 'f'
-                print('Scheduler migration23 Down/Up and default NOLOGIN; API/Worker grants preserved: passed', flush=True)
+                isolated_goose('down-to', '23')
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.reports','body_markdown','INSERT')") == 'f'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','failure_type','UPDATE')") == 'f'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','heartbeat_at','SELECT')") == 'f'
+                isolated_goose('up-to', str(expected_version))
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.reports','body_markdown','INSERT')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','failure_type','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','heartbeat_at','UPDATE')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','heartbeat_at','SELECT')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.reports','body_markdown','SELECT')") == 'f'
+                print('Scheduler migration23 and Worker migration24 Down/Up; default NOLOGIN and API/Worker grants preserved: passed', flush=True)
             if queue_claim:
                 assert sql("SELECT rolcanlogin::text FROM pg_roles WHERE rolname='watchbrief_worker'") == 'false'
                 isolated_goose('down-to', '21')
@@ -491,7 +501,7 @@ def main():
                         raise AssertionError('Dedicated queue test failed at ' + (stages[-1] if stages else 'build_or_start') + '; private output suppressed')
                     if enqueue:
                         saved = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationEnqueue$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
-                        labels = {'connections','saved','same_slot','eligibility','rollback','ack','update_first','enqueue_first','delete_first','permissions','complete'}
+                        labels = {'connections','saved','schedule_match','completion_saved','completion_ready','completion_attempt_lock_denied','completion_job_lock_denied','completion_preflight_lock_error','completion_preflight_lock_42501','completion_preflight_lock_42601','completion_preflight_lock_0A000','completion_preflight_lock_42703','completion_preflight_lock_42P01','completion_preflight_lock_22023','completion_preflight_state_error','completion_preflight_report_error','completion_preflight_ok','completion_first_saved','completion_hierarchy','completion_read','completion_replay','completion_failure_claimed','completion_failed','completion_error_running','completion_error_failed','completion_error_other','same_slot','eligibility','rollback','ack','update_first','enqueue_first','delete_first','permissions','complete'}
                         steps = [line for line in saved.stdout.splitlines() if line.startswith('enqueue_stage=') and line.split('=',1)[1] in labels]
                         if saved.returncode or '--- PASS: TestGenerationEnqueue' not in saved.stdout or 'enqueue_stage=complete' not in steps:
                             raise AssertionError('Dedicated enqueue test failed at ' + (steps[-1] if steps else 'build_or_start') + '; private output suppressed')

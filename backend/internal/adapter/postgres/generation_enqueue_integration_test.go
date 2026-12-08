@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/smofktn/watchbrief/backend/internal/adapter/postgres/generated"
 	"github.com/smofktn/watchbrief/backend/internal/domain"
 	"github.com/smofktn/watchbrief/backend/internal/usecase"
 )
@@ -49,6 +50,36 @@ func (tx enqueueFaultTx) Commit(c context.Context) error {
 		return errors.New("private commit acknowledgement lost")
 	}
 	return e
+}
+
+type completionFaultDB struct {
+	*pgxpool.Pool
+	mode string
+}
+type completionFaultTx struct {
+	pgx.Tx
+	mode string
+}
+
+func (d completionFaultDB) BeginTx(c context.Context, o pgx.TxOptions) (pgx.Tx, error) {
+	tx, err := d.Pool.BeginTx(c, o)
+	if err != nil {
+		return nil, err
+	}
+	return completionFaultTx{tx, d.mode}, nil
+}
+func (tx completionFaultTx) Exec(c context.Context, q string, a ...any) (pgconn.CommandTag, error) {
+	if tx.mode == "insert" && strings.Contains(q, "-- name: InsertGenerationFactSource") {
+		return tx.Tx.Exec(c, "SELECT 1/0")
+	}
+	return tx.Tx.Exec(c, q, a...)
+}
+func (tx completionFaultTx) Commit(c context.Context) error {
+	err := tx.Tx.Commit(c)
+	if err == nil && tx.mode == "ack" {
+		return errors.New("private completion acknowledgement lost")
+	}
+	return err
 }
 
 func TestGenerationEnqueue(t *testing.T) {
@@ -112,7 +143,7 @@ func TestGenerationEnqueue(t *testing.T) {
 	}
 	id := func(n int) string { return fmt.Sprintf("%026d", 130000+n) }
 	at := time.Now().UTC().Truncate(time.Microsecond)
-	historySQL := `SELECT json_build_object('jobs',(SELECT coalesce(json_agg(j ORDER BY id),'[]') FROM app.generation_jobs j WHERE id < $1 OR id > $2),'attempts',(SELECT coalesce(json_agg(a ORDER BY id),'[]') FROM app.generation_attempts a WHERE id < $1 OR id > $2),'reports',(SELECT coalesce(json_agg(r ORDER BY id),'[]') FROM app.reports r))::text`
+	historySQL := `SELECT json_build_object('jobs',(SELECT coalesce(json_agg(j ORDER BY id),'[]') FROM app.generation_jobs j WHERE id < $1 OR id > $2),'attempts',(SELECT coalesce(json_agg(a ORDER BY id),'[]') FROM app.generation_attempts a WHERE id < $1 OR id > $2),'reports',(SELECT coalesce(json_agg(r ORDER BY id),'[]') FROM app.reports r WHERE generation_attempt_id IS NULL OR generation_attempt_id < $1 OR generation_attempt_id > $2))::text`
 	history := scalar(historySQL, id(0), id(999))
 	fixture := func(n int) domain.GenerationEnqueue {
 		exec("INSERT INTO app.collections(id,user_id,name,enabled) VALUES($1,$2,'fictional scheduled collection',true)", id(n), cfg.Owner)
@@ -179,6 +210,134 @@ func TestGenerationEnqueue(t *testing.T) {
 	if e != nil || scheduledClaim == nil || scheduledClaim.JobID != scheduleJobID || string(scheduledClaim.InputSnapshot) != scheduleSnapshot {
 		t.Fatal("scheduled snapshot did not reach the existing claim")
 	}
+	stage("completion_saved")
+	result := domain.GenerationResult{
+		ReportID: id(730), BodyMarkdown: "# Fictional report\n\nStable synthetic body", SummaryMarkdown: "Stable synthetic summary",
+		UpdatesStartedAt: scheduledClaim.StartedAt,
+		Targets: []domain.GenerationTargetResult{{
+			ID: id(731), TargetID: id(121), TargetName: "fictional target", DisplayOrder: 0,
+			Status: "重要な変化なし", AISummaryMarkdown: "Synthetic organization",
+			Sources: []domain.GenerationSource{{ID: id(732), Kind: "discovered", Name: "synthetic public source", URL: "https://example.com/"}},
+			Facts: []domain.GenerationFact{{ID: id(733), Kind: "current_state", ContentMarkdown: "Synthetic current state", DisplayOrder: 0,
+				Sources: []domain.GenerationFactSource{{ID: id(734), SourceID: id(732)}},
+			}},
+			SourceFailures: []domain.GenerationSourceFailure{{ID: id(735), Kind: "discovered", Name: "unavailable synthetic source", URL: "https://example.org/", Reason: "private synthetic reason"}},
+		}},
+	}
+	stage("completion_ready")
+	preflight, e := worker.Begin(ctx)
+	if e != nil {
+		t.Fatal("completion preflight begin failed")
+	}
+	preflightQ := generated.New(preflight)
+	preflightAttempt, e := preflightQ.LockGenerationAttemptCompletion(ctx, scheduledClaim.AttemptID)
+	if e != nil {
+		_ = preflight.Rollback(ctx)
+		var dbError *pgconn.PgError
+		if errors.As(e, &dbError) && (dbError.Code == "42501" || dbError.Code == "42601" || dbError.Code == "0A000" || dbError.Code == "42703" || dbError.Code == "42P01" || dbError.Code == "22023") {
+			stage("completion_preflight_lock_" + dbError.Code)
+		} else {
+			stage("completion_attempt_lock_denied")
+		}
+		t.Fatal("completion Attempt lock denied")
+	}
+	preflightJob, e := preflightQ.LockGenerationJobCompletion(ctx, scheduledClaim.JobID)
+	if e != nil {
+		_ = preflight.Rollback(ctx)
+		stage("completion_job_lock_denied")
+		t.Fatal("completion Job lock denied")
+	}
+	if preflightAttempt.GenerationJobID != scheduledClaim.JobID {
+		_ = preflight.Rollback(ctx)
+		stage("completion_preflight_state_error")
+		t.Fatal("completion Attempt parent mismatch")
+	}
+	if preflightAttempt.AttemptStatus != "running" || preflightJob.JobStatus != "running" || !preflightAttempt.StartedAt.Time.Equal(scheduledClaim.StartedAt) ||
+		at.Add(time.Second).Before(preflightAttempt.HeartbeatAt.Time) || preflightAttempt.StartedAt.Time.Before(preflightJob.QueuedAt.Time) {
+		_ = preflight.Rollback(ctx)
+		stage("completion_preflight_state_error")
+		t.Fatal("completion preflight state mismatch")
+	}
+	if _, e = preflightQ.GenerationCompletionReportID(ctx, scheduledClaim.AttemptID); !errors.Is(e, pgx.ErrNoRows) {
+		_ = preflight.Rollback(ctx)
+		stage("completion_preflight_report_error")
+		t.Fatal("completion unexpectedly has an existing Report")
+	}
+	_ = preflight.Rollback(ctx)
+	stage("completion_preflight_ok")
+	completeAt := at.Add(time.Second)
+	complete := usecase.CompleteGeneration{
+		Store: NewGenerationCompletionStore(completionFaultDB{Pool: worker, mode: "ack"}), Clock: func() time.Time { return completeAt },
+	}
+	if e = complete.Execute(ctx, *scheduledClaim, result); e != nil {
+		state := scalar("SELECT j.status || ':' || a.status FROM app.generation_jobs j JOIN app.generation_attempts a ON a.generation_job_id=j.id WHERE j.id=$1", scheduledClaim.JobID)
+		if strings.HasPrefix(state, "running:") {
+			stage("completion_error_running")
+		} else if strings.HasPrefix(state, "failed:") {
+			stage("completion_error_failed")
+		} else {
+			stage("completion_error_other")
+		}
+		t.Fatal("atomic Report completion or uncertain-commit recovery failed")
+	}
+	stage("completion_first_saved")
+	completionState := scalar("SELECT j.status || ':' || a.status || ':' || coalesce(r.id,'') FROM app.generation_jobs j JOIN app.generation_attempts a ON a.generation_job_id=j.id LEFT JOIN app.reports r ON r.generation_attempt_id=a.id WHERE j.id=$1", scheduledClaim.JobID)
+	if completionState != "succeeded:succeeded:"+result.ReportID || scalar("SELECT count(*)::text FROM app.report_target_results WHERE report_id=$1", result.ReportID) != "1" ||
+		scalar("SELECT count(*)::text FROM app.report_facts f JOIN app.report_target_results t ON t.id=f.report_target_result_id WHERE t.report_id=$1", result.ReportID) != "1" ||
+		scalar("SELECT count(*)::text FROM app.report_sources s JOIN app.report_target_results t ON t.id=s.report_target_result_id WHERE t.report_id=$1", result.ReportID) != "1" ||
+		scalar("SELECT count(*)::text FROM app.fact_sources fs JOIN app.report_facts f ON f.id=fs.report_fact_id JOIN app.report_target_results t ON t.id=f.report_target_result_id WHERE t.report_id=$1", result.ReportID) != "1" ||
+		scalar("SELECT count(*)::text FROM app.report_source_failures sf JOIN app.report_target_results t ON t.id=sf.report_target_result_id WHERE t.report_id=$1", result.ReportID) != "1" {
+		t.Fatal("Report hierarchy or success state was partially saved")
+	}
+	stage("completion_hierarchy")
+	report, e := NewUserStore(admin).OwnedReport(ctx, cfg.Owner, result.ReportID)
+	if e != nil || report.BodyMarkdown != result.BodyMarkdown || report.SummaryMarkdown != result.SummaryMarkdown {
+		t.Fatal("existing Report reader could not read the saved body")
+	}
+	stage("completion_read")
+	if e = (usecase.CompleteGeneration{Store: NewGenerationCompletionStore(worker), Clock: func() time.Time { return completeAt.Add(time.Second) }}).Execute(ctx, *scheduledClaim, result); e != nil ||
+		scalar("SELECT count(*)::text FROM app.reports WHERE generation_attempt_id=$1", scheduledClaim.AttemptID) != "1" {
+		t.Fatal("same result replay was not idempotent")
+	}
+	stage("completion_replay")
+	otherResult := result
+	otherResult.ReportID = id(736)
+	if e = (usecase.CompleteGeneration{Store: NewGenerationCompletionStore(worker), Clock: func() time.Time { return completeAt.Add(2 * time.Second) }}).Execute(ctx, *scheduledClaim, otherResult); e != domain.ErrGenerationCompletionFinished {
+		t.Fatal("different Report ID reused a completed Attempt")
+	}
+	failedInput := fixture(25)
+	failedSaved := save(failedInput)
+	if failedSaved == nil {
+		t.Fatal("persistence failure fixture enqueue failed")
+	}
+	failedClaim, e := (usecase.ClaimGeneration{Store: NewGenerationQueueStore(worker), Clock: func() time.Time { return at.Add(2 * time.Second) }}).Execute(ctx, id(526))
+	if e != nil || failedClaim == nil || failedClaim.JobID != failedSaved.JobID {
+		t.Fatal("persistence failure fixture claim failed")
+	}
+	stage("completion_failure_claimed")
+	failedResult := result
+	failedResult.ReportID = id(740)
+	failedResult.Targets = append([]domain.GenerationTargetResult(nil), result.Targets...)
+	failedResult.Targets[0].ID = id(741)
+	failedResult.Targets[0].TargetID = id(125)
+	failedResult.Targets[0].Sources = append([]domain.GenerationSource(nil), result.Targets[0].Sources...)
+	failedResult.Targets[0].Sources[0].ID = id(742)
+	failedResult.Targets[0].Facts = append([]domain.GenerationFact(nil), result.Targets[0].Facts...)
+	failedResult.Targets[0].Facts[0].ID = id(743)
+	failedResult.Targets[0].Facts[0].Sources = append([]domain.GenerationFactSource(nil), result.Targets[0].Facts[0].Sources...)
+	failedResult.Targets[0].Facts[0].Sources[0] = domain.GenerationFactSource{ID: id(744), SourceID: id(742)}
+	failedResult.Targets[0].SourceFailures = append([]domain.GenerationSourceFailure(nil), result.Targets[0].SourceFailures...)
+	failedResult.Targets[0].SourceFailures[0].ID = id(745)
+	failedCompletion := usecase.CompleteGeneration{
+		Store: NewGenerationCompletionStore(completionFaultDB{Pool: worker, mode: "insert"}), Clock: func() time.Time { return at.Add(3 * time.Second) },
+	}
+	if e = failedCompletion.Execute(ctx, *failedClaim, failedResult); e != domain.ErrGenerationCompletion ||
+		scalar("SELECT status || ':' || (SELECT status FROM app.generation_jobs WHERE id=generation_job_id) FROM app.generation_attempts WHERE id=$1", failedClaim.AttemptID) != "failed:failed" ||
+		scalar("SELECT count(*)::text FROM app.reports WHERE generation_attempt_id=$1", failedClaim.AttemptID) != "0" ||
+		scalar("SELECT failure_type FROM app.generation_attempts WHERE id=$1", failedClaim.AttemptID) != "persistence_error" {
+		t.Fatal("partial Report survived or persistence_error was not finalized")
+	}
+	stage("completion_failed")
 	var wgSchedule sync.WaitGroup
 	scheduleErrors := make([]error, 4)
 	startSchedule := make(chan struct{})
