@@ -149,6 +149,57 @@ func TestGenerationEnqueue(t *testing.T) {
 	if v == nil || !v.Recovered || v.JobID != in.JobID || count(in) != "1" || scalar("SELECT input_snapshot::text FROM app.generation_jobs WHERE id=$1", in.JobID) != frozen {
 		t.Fatal("replay altered frozen input")
 	}
+	stage("schedule_match")
+	candidate := at.Truncate(time.Minute)
+	jst := candidate.In(time.FixedZone("Asia/Tokyo", 9*60*60))
+	matchingExpression := fmt.Sprintf("%d %d * * *", jst.Minute(), jst.Hour())
+	nonmatchingExpression := fmt.Sprintf("%d %d * * *", (jst.Minute()+1)%60, jst.Hour())
+	matching := fixture(21)
+	nonmatching := fixture(22)
+	off := fixture(23)
+	missing := fixture(24)
+	exec("UPDATE app.collection_schedules SET cron_expression=$1 WHERE collection_id=$2", matchingExpression, matching.CollectionID)
+	exec("UPDATE app.collection_schedules SET cron_expression=$1 WHERE collection_id=$2", nonmatchingExpression, nonmatching.CollectionID)
+	exec("UPDATE app.collections SET enabled=false WHERE id=$1", off.CollectionID)
+	exec("DELETE FROM app.collection_schedules WHERE collection_id=$1", missing.CollectionID)
+	scheduleRun := usecase.ScheduleGenerationJobs{
+		Reader: NewGenerationScheduleStore(scheduler), Enqueue: NewGenerationEnqueueStore(scheduler),
+		Clock: func() time.Time { return at },
+		NewID: func() (string, error) { return id(721), nil },
+	}
+	if e = scheduleRun.Execute(ctx, candidate); e != nil {
+		t.Fatal("matching schedule run failed")
+	}
+	scheduleJobID := scalar("SELECT id FROM app.generation_jobs WHERE collection_id=$1 AND scheduled_at=$2", matching.CollectionID, candidate)
+	scheduleSnapshot := scalar("SELECT input_snapshot::text FROM app.generation_jobs WHERE id=$1", scheduleJobID)
+	if scheduleJobID == "" || count(matching) != "1" || count(nonmatching) != "0" || count(off) != "0" || count(missing) != "0" {
+		t.Fatal("schedule selection created an unexpected Job")
+	}
+	scheduledClaim, e := (usecase.ClaimGeneration{Store: NewGenerationQueueStore(worker), Clock: func() time.Time { return at }}).Execute(ctx, id(525))
+	if e != nil || scheduledClaim == nil || scheduledClaim.JobID != scheduleJobID || string(scheduledClaim.InputSnapshot) != scheduleSnapshot {
+		t.Fatal("scheduled snapshot did not reach the existing claim")
+	}
+	var wgSchedule sync.WaitGroup
+	scheduleErrors := make([]error, 4)
+	startSchedule := make(chan struct{})
+	for i := range scheduleErrors {
+		wgSchedule.Add(1)
+		go func(i int) {
+			defer wgSchedule.Done()
+			<-startSchedule
+			scheduleErrors[i] = scheduleRun.Execute(ctx, candidate)
+		}(i)
+	}
+	close(startSchedule)
+	wgSchedule.Wait()
+	for _, scheduleErr := range scheduleErrors {
+		if scheduleErr != nil {
+			t.Fatal("same schedule minute could not be replayed")
+		}
+	}
+	if count(matching) != "1" || scalar("SELECT id FROM app.generation_jobs WHERE collection_id=$1 AND scheduled_at=$2", matching.CollectionID, candidate) != scheduleJobID {
+		t.Fatal("schedule replay duplicated or replaced the existing Job")
+	}
 	stage("same_slot")
 	in = fixture(2)
 	var wg sync.WaitGroup
