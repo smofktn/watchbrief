@@ -288,3 +288,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## 予定Jobの原子的保存（Issue #130）
 
 #127のbuilderを[予定Jobの原子的保存](generation-enqueue.md)へ接続する。新規保存の設定整合性と同予定の再照合を扱い、専用DBで並列/設定変更・削除競合/rollback/commit応答喪失と最小権限を検証する。子PR→親#19→main向けPRの最新head CI成功後統合を行い、cron起動/実生成と#19全体完了は含めない。
+
+## 5欄cron式と候補時刻の照合（Issue #133）
+
+既存のraw cron契約に従う純粋domain照合を小Issueとして分ける。Asia/Tokyoの暦要素、Vixieの日/曜日規則、日曜0/7を既存共通fixtureと境界試験で確認する。Schedulerの時刻探索・tick/遅延方針・並列排他・Job保存の接続は未決定のまま後続に残し、今回採用しない。

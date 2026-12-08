@@ -28,3 +28,13 @@ Scheduler用NOLOGIN/NOINHERIT最小権限roleの管理準備を通常起動/migr
 架空ON設定→Job/snapshot保存→既存claimが同じ入力を読む正常系を先に通す。並列の同じ予定、ID衝突、OFF/未来/古い版/別Schedule、不存在、設定変更と削除の両順序、builder失敗/INSERT失敗のrollback、実commit後の応答喪失を確認する。設定変更後の旧snapshot不変、既存履歴不変、権限拒否・migration Down/Up、API/Worker権限不変も実DBで確認する。
 
 単体/race、SQL生成再現/vet、goosevalidate、全体check/build、既存隔離DB/Chromium回帰を行い、結果はIssue/PRへ記録する。DBの管理者がowner lockを無視して設定を直接書き換える運用、大規模負荷、長時間運転、cron評価・実生成は対象外。停止監視/timeout/プロバイダーなど未決事項を固定しない。
+
+## 5欄cron式と指定時刻の照合（Issue #133）
+
+保存時に検証済みの限定5欄式と候補時刻を受け取り、その候補の暦上の分・時・日・月・曜日が式に一致するかを返す純粋なdomain処理を追加する。候補時刻はAsia/Tokyoの暦要素で評価する。実行時計、DB、Job作成、Scheduler常駐処理には接続しない。
+
+構文は[Schedule更新契約](API仕様/patch-api-collections.md#schedule追加編集)に従い、既存の`ValidCron`・共通fixtureと同じ受理範囲を使う。分・時・月は全て一致させる。日と曜日は、どちらかの欄が`*`で始まる場合は両方を満たし、両方が限定欄ならどちらかを満たせばよい。曜日0と7は同じ日曜として扱う。数値・列挙・昇順範囲・許可済みstepを各欄の範囲内で評価する。入力式を正規化・書換えしない。
+
+最初の確認は既存のcron構文fixtureとの受理範囲一致、Asia/Tokyoの時刻とUTC instantの一致、分/時/月の不一致、日・曜日のAND/OR境界、step/range/list、日曜0/7を含む単体/race試験とする。不正な式は予定不一致と区別できる固定エラーとし、式本文をエラーやログへ含めない。
+
+このIssueは候補時刻が式に一致するかだけを判定する。次回時刻の探索方法、Schedulerのtick間隔・定期起動、遅れて見つけた予定の選択/過去分復元、有効化後の初回予定、並列Scheduler間の排他、設定読取からJob保存までの統合は後続設計へ残す。これらの仕様・値をこの処理から推定しない。
