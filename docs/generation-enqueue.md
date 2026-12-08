@@ -1,0 +1,30 @@
+# 予定Jobと生成入力の原子的保存（ローカル検証案）
+
+## 位置付け
+
+#19の採用済み要件（同じ予定は1件、生成入力の同一transaction保存、OFF後は追加しない）を接続する内部基盤案。公開用の子Issueは未作成で、GitHubへの掲載内容は確認待ち。cron評価・定期起動・Worker/Report保存を採用済み・動作済みと扱わない。利用者向けAPI・画面は変更しない。
+
+## 内部契約
+
+将来のSchedulerが選定したCollection ID、設定version、Schedule ID、予定時刻、正規ULIDのJob IDを渡す。usecaseは注入時計をUTC/microsecondへ揃え、予定が時計を超える要求や不正ID/版を固定エラーで拒否する。cronに一致する予定の選定、有効化後の最初の予定、停止中の取り逃しを復元しない判断は将来のSchedulerが担う。この入口を直接定期実行へ接続しない。
+
+1. Collectionからownerを読み、既存設定CRUDと共通のowner transaction advisory lock（hashtextextended(user_id,18)）を取得する。ロック取得後の別SQLのfresh Read Committed snapshotでCollectionを再照合する。現在の書込経路は全て同じowner lockを取る。将来の設定書込もこれを共有する。
+2. 同Collection/予定のJobが既存なら元のID/予定/登録時刻を返す。現在の版・ON/OFF・Schedule変更で履歴を書換えない。同じ予定で別Job IDを渡しても既存IDを返す。異なる予定で既存IDを再使用すれば固定エラー。
+3. 新規は現在ON、要求versionと現在version一致、要求Schedule IDと現在Schedule一致を必要とする。不存在/削除済み/OFF/古い設定は正常な非作成（nil）。設定一式を同transactionの既存document queryで読み、既存builderで有効対象と情報源を独立JSONにする。builder失敗なら全体をrollbackする。
+4. owner/Collection名/生成入力/予定/注入時計を持つqueued JobをINSERTしcommitする。Attemptは作らない。DB一意制約と既存入力不変・状態整合性triggerを維持する。
+
+応答は保存済みID/予定/登録時刻と再取得フラグだけ。本文や設定を返さず、エラーにも原因SQL・入力・資格情報を含めない。commit応答喪失は固定エラーのまま返し、同Collection/予定を再送して結果を照合する。既存Jobの状態にかかわらず再取得は追加実行を許可しない。削除後は非作成となり、古い予定を新Collectionに引き継がない。
+
+owner lockにより同Userの設定保存と短時間直列化する。Collection行のFOR UPDATEに必要な設定UPDATE権限をSchedulerへ与えないための既存方式の利用であり、WorkerのCollection単位claim lockとは役割が異なる。設定読取・JSON構築・INSERTだけをtransaction内に置き、外部通信や生成は行わない。
+
+## DB権限と運用
+
+Scheduler用NOLOGIN/NOINHERIT最小権限roleの管理準備を通常起動/migrationから分離する。新規bootstrapと既存環境の明示準備で共通SQLを使い、既存roleや資格情報を上書きしない。migration23は現在設定SELECT、Jobの必要列SELECT/INSERT、既存invoker triggerが必要なAttempt/Report列SELECTだけを付与する。設定UPDATE/DELETE、Job UPDATE/DELETE、認証表、Report本文は許可しない。Downは追加分だけを撤回する。API/Workerの権限は変更しない。
+
+通常環境への適用、LOGIN/Secret注入、常駐Scheduler設定、AWS操作は本作業に含めない。隔離検証だけで専用LOGINと架空資格情報を準備し、通常環境へ誤接続しない既存harnessを使う。
+
+## 最初の確認と境界
+
+架空ON設定→Job/snapshot保存→既存claimが同じ入力を読む正常系を先に通す。並列の同じ予定、ID衝突、OFF/未来/古い版/別Schedule、不存在、設定変更と削除の両順序、builder失敗/INSERT失敗のrollback、実commit後の応答喪失を確認する。設定変更後の旧snapshot不変、既存履歴不変、権限拒否・migration Down/Up、API/Worker権限不変も実DBで確認する。
+
+単体/race、SQL生成再現/vet、goosevalidate、全体check/build、既存隔離DB/Chromium回帰を行い、結果は公開承認後にIssue/PRへ記録する。DBの管理者がowner lockを無視して設定を直接書き換える運用、大規模負荷、長時間運転、cron評価・実生成は対象外。停止監視/timeout/プロバイダーなど未決事項を固定しない。
