@@ -300,3 +300,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## 検証済み生成結果の原子的な保存（Issue #139）
 
 既存Claimが開始したrunning Attemptへ、Worker側で検証・Markdown組立済みの合成結果を渡す。Report一式とAttempt/Jobの成功を同一transactionで保存し、失敗時は全rollback後に`persistence_error`を別transactionで確定する。実Worker/provider/取得・検証・Markdown builder、heartbeat/timeout/停止監視は含めず、最小権限とcommit再送/競合を隔離DBで確認する。
+
+## GenerationAttempt heartbeatの単発更新基盤（Issue #142）
+
+Claim済み`running` AttemptのheartbeatをWorkerの実接続から単発更新する。時刻は単調に保ち、同一要求の再送とcommit応答不明を再試行可能にする。既存grantを再利用し、DB状態と既存Report/APIを確認する。呼出周期、timeout、停止監視・失敗確定、常駐Workerは対象外として未決のまま残す。

@@ -66,3 +66,4 @@ Issue #3では、ドメインモデルとDB設計に関する選択理由を1議
 
 - [予定Jobの原子的保存](generation-enqueue.md): #130の内部保存基盤。cron評価・常駐Scheduler起動は後続で扱う。
 - [生成結果の原子的保存](generation-result-save.md): #139の内部保存契約。検証済み結果をReport一式と成功状態へ接続し、Worker/providerは含めない。
+- [Attempt heartbeat更新基盤](generation-heartbeat.md): #142の単発更新契約。定期Worker・timeout・停止監視は含めない。
