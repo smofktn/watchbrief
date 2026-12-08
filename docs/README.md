@@ -64,4 +64,4 @@ Issue #3では、ドメインモデルとDB設計に関する選択理由を1議
 
 管理CLIによる再設定・競合制御・権限と検証入口は[パスワード再設定](password-reset.md)を参照する。
 
-- [予定Jobの原子的保存](generation-enqueue.md): #19の内部保存基盤のローカル検証案。GitHub掲載は確認待ちで、cron/常駐Schedulerの採用済み仕様ではない。
+- [予定Jobの原子的保存](generation-enqueue.md): #130の内部保存基盤。cron評価・常駐Scheduler起動は後続で扱う。

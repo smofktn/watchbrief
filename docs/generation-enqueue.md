@@ -1,8 +1,8 @@
-# 予定Jobと生成入力の原子的保存（ローカル検証案）
+# 予定Jobと生成入力の原子的保存（Issue #130）
 
 ## 位置付け
 
-#19の採用済み要件（同じ予定は1件、生成入力の同一transaction保存、OFF後は追加しない）を接続する内部基盤案。公開用の子Issueは未作成で、GitHubへの掲載内容は確認待ち。cron評価・定期起動・Worker/Report保存を採用済み・動作済みと扱わない。利用者向けAPI・画面は変更しない。
+#19の採用済み要件（同じ予定は1件、生成入力の同一transaction保存、OFF後は追加しない）を接続する内部基盤。cron評価・定期起動・Worker/Report保存を採用済み・動作済みと扱わない。利用者向けAPI・画面は変更しない。
 
 ## 内部契約
 
@@ -27,4 +27,4 @@ Scheduler用NOLOGIN/NOINHERIT最小権限roleの管理準備を通常起動/migr
 
 架空ON設定→Job/snapshot保存→既存claimが同じ入力を読む正常系を先に通す。並列の同じ予定、ID衝突、OFF/未来/古い版/別Schedule、不存在、設定変更と削除の両順序、builder失敗/INSERT失敗のrollback、実commit後の応答喪失を確認する。設定変更後の旧snapshot不変、既存履歴不変、権限拒否・migration Down/Up、API/Worker権限不変も実DBで確認する。
 
-単体/race、SQL生成再現/vet、goosevalidate、全体check/build、既存隔離DB/Chromium回帰を行い、結果は公開承認後にIssue/PRへ記録する。DBの管理者がowner lockを無視して設定を直接書き換える運用、大規模負荷、長時間運転、cron評価・実生成は対象外。停止監視/timeout/プロバイダーなど未決事項を固定しない。
+単体/race、SQL生成再現/vet、goosevalidate、全体check/build、既存隔離DB/Chromium回帰を行い、結果はIssue/PRへ記録する。DBの管理者がowner lockを無視して設定を直接書き換える運用、大規模負荷、長時間運転、cron評価・実生成は対象外。停止監視/timeout/プロバイダーなど未決事項を固定しない。

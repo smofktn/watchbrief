@@ -317,10 +317,10 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 
 既存のルート `make backend-test` / `make check` に単体/race試験を含める。新しい依存・DB接続・検証用資格情報は不要。Job作成/設定読取transaction/実Workerへの接続と隔離DB・Chromiumでの一連の生成確認は後続であり、この純粋builderの試験を実生成成功とは扱わない。通常DB/既存fixture/historyは変更しない。
 
-## 予定Jobの原子的保存（ローカル検証案）
+## 予定Jobの原子的保存（Issue #130）
 
-[内部契約案](../docs/generation-enqueue.md)に従い、`usecase.EnqueueGeneration` は将来Schedulerが選んだ予定を保存する。cronの評価・常駐起動・有効化直後の予定選定は未接続で、外部APIや手動生成機能は追加しない。採用済み入力builderとqueued→running基盤を内部で接続する。
+[内部契約](../docs/generation-enqueue.md)に従い、`usecase.EnqueueGeneration` は将来Schedulerが選んだ予定を保存する。cronの評価・常駐起動・有効化直後の予定選定は未接続で、外部APIや手動生成機能は追加しない。採用済み入力builderとqueued→running基盤を内部で接続する。
 
 検証は `make verify-generation-enqueue`。既存Go/Node・Docker/Compose・goose・Chromiumが必要で、既存補助libはBROWSER_LIBRARY_PATHへ指定できる。使い捨てDBに限り架空Scheduler/Worker LOGINを準備し、並列重複、設定版/Schedule/ON条件、設定変更/削除との排他、rollbackとcommit応答喪失、snapshot不変、権限Down/Up・拒否と既存画面回帰を確認する。通常DBの起動/停止・migration・role準備は行わない。
 
-新規bootstrapにはScheduler NOLOGIN roleの準備を追加する。既存環境向けには `make db-provision-generation-scheduler` → migration23が必要だが、これは管理者が明示する操作で通常起動へ混ぜない。既存role/資格情報は上書きしない。本作業では通常環境に適用せず、Schedulerプロセス・LOGIN/資格情報注入も未実装。GitHubの子Issue/PR掲載は確認待ち。
+新規bootstrapにはScheduler NOLOGIN roleの準備を追加する。既存環境向けには `make db-provision-generation-scheduler` → migration23が必要だが、これは管理者が明示する操作で通常起動へ混ぜない。既存role/資格情報は上書きしない。本作業では通常環境に適用せず、Schedulerプロセス・LOGIN/資格情報注入も未実装。

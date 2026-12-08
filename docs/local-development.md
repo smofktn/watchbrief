@@ -126,6 +126,6 @@ pg_ctl -D .local/pgdata stop -m fast
 
 `make verify-generation-queue` は新しいWorkerロール/実行開始処理を、使い捨て専用Compose環境と架空資格情報で検証する。実行中に通常DBの起動/migration/ロール準備は行わない。既存環境向け管理コマンドとは分け、[Backend手順](../backend/README.md#postgresqlキューの実行開始issue-124)と[内部契約](generation-queue.md)を参照する。通常のWorker/Schedulerプロセスの実行は後続Issueで扱う。
 
-### 予定Job保存の隔離検証（ローカル案）
+### 予定Job保存の隔離検証（Issue #130）
 
-`make verify-generation-enqueue` は[内部保存契約案](generation-enqueue.md)を専用の使い捨てDB/架空データで検証する。前提と管理用role準備との違いは[Backend手順](../backend/README.md#予定jobの原子的保存ローカル検証案)を参照。通常DB・AWSへは適用しない。常駐Scheduler/cron/実生成はこの検証に含めない。
+`make verify-generation-enqueue` は[内部保存契約](generation-enqueue.md)を専用の使い捨てDB/架空データで検証する。前提と管理用role準備との違いは[Backend手順](../backend/README.md#予定jobの原子的保存issue-130)を参照。通常DB・AWSへは適用しない。常駐Scheduler/cron/実生成はこの検証に含めない。
