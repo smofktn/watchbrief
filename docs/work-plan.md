@@ -292,3 +292,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## 5欄cron式と候補時刻の照合（Issue #133）
 
 既存のraw cron契約に従う純粋domain照合を小Issueとして分ける。Asia/Tokyoの暦要素、Vixieの日/曜日規則、日曜0/7を既存共通fixtureと境界試験で確認する。Schedulerの時刻探索・tick/遅延方針・並列排他・Job保存の接続は未決定のまま後続に残し、今回採用しない。
+
+## 指定候補分のSchedule評価とJob保存（Issue #136）
+
+呼出元から渡したUTC分境界1点で現在のON Scheduleを評価し、一致したCollectionだけ既存のsnapshot/Job同一transaction保存へ渡す。同じ候補分の並列/再送と設定競合で重複・古いsnapshotを作らないことを隔離DBで確認する。定期起動・遅延候補の選択・停止中の過去分復元・複数Scheduler全体排他・Worker/Report保存は未決/後続のまま扱う。

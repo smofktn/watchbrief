@@ -38,3 +38,13 @@ Scheduler用NOLOGIN/NOINHERIT最小権限roleの管理準備を通常起動/migr
 最初の確認は既存のcron構文fixtureとの受理範囲一致、Asia/Tokyoの時刻とUTC instantの一致、分/時/月の不一致、日・曜日のAND/OR境界、step/range/list、日曜0/7を含む単体/race試験とする。不正な式は予定不一致と区別できる固定エラーとし、式本文をエラーやログへ含めない。
 
 このIssueは候補時刻が式に一致するかだけを判定する。次回時刻の探索方法、Schedulerのtick間隔・定期起動、遅れて見つけた予定の選択/過去分復元、有効化後の初回予定、並列Scheduler間の排他、設定読取からJob保存までの統合は後続設計へ残す。これらの仕様・値をこの処理から推定しない。
+
+## 指定した候補分のSchedule評価とenqueue（Issue #136）
+
+Schedulerの内部処理は、呼出元が渡すUTCの分境界1点を候補として扱う。DB上の有効CollectionとScheduleをCollection ID順に読み、`CronMatchesAt` で一致するScheduleだけを既存 `EnqueueGeneration` へ渡す。Job IDは一致した候補ごとに生成し、取得した版とSchedule ID、候補時刻を渡す。clockと候補は注入し、候補の定期列・次回時刻をこの処理で探索しない。
+
+既存enqueueがowner lock下のfresh snapshotでON/版/Schedule IDを再照合し、builderとJob保存を同一transactionで行う。照合後に設定変更/OFF/削除があった場合はJobを作らない。同一Collection・同一候補分への並列/再送は保存済みJobを再利用する。候補一覧の取得に失敗した場合は書込み前に処理を失敗させる。各Collectionは独立transactionとし、個別の照合/enqueue失敗があっても残りを処理してから固定の全体エラーを返す。一部成功後に失敗した候補分も、同じ分を再実行して安全に結果を照合できる。
+
+最初の正常系は、複数の架空Scheduleのうち候補分に一致するON CollectionだけにJob/snapshotを作成し、既存claimで同じsnapshotを読めること。非一致、OFF/未設定/削除、設定変更との間、同じ候補分の再送・並列を隔離DBで確認する。通常DB/AWSと常駐プロセスは使わない。
+
+この処理の呼出周期、プロセス起動、遅延後にどの候補分を渡すか、停止中の間隔を復元するか、並列Schedulerの全体排他、timeout/heartbeat/Worker/Report保存は後続設計へ残す。候補分がUTC分境界でない/注入時計より未来の場合は固定エラーとし、対象の式や設定値をエラーに含めない。
