@@ -296,3 +296,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## 指定候補分のSchedule評価とJob保存（Issue #136）
 
 呼出元から渡したUTC分境界1点で現在のON Scheduleを評価し、一致したCollectionだけ既存のsnapshot/Job同一transaction保存へ渡す。同じ候補分の並列/再送と設定競合で重複・古いsnapshotを作らないことを隔離DBで確認する。定期起動・遅延候補の選択・停止中の過去分復元・複数Scheduler全体排他・Worker/Report保存は未決/後続のまま扱う。
+
+## 検証済み生成結果の原子的な保存（Issue #139）
+
+既存Claimが開始したrunning Attemptへ、Worker側で検証・Markdown組立済みの合成結果を渡す。Report一式とAttempt/Jobの成功を同一transactionで保存し、失敗時は全rollback後に`persistence_error`を別transactionで確定する。実Worker/provider/取得・検証・Markdown builder、heartbeat/timeout/停止監視は含めず、最小権限とcommit再送/競合を隔離DBで確認する。
