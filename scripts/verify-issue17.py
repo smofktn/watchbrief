@@ -505,7 +505,13 @@ def main():
                         steps = [line for line in saved.stdout.splitlines() if line.startswith('enqueue_stage=') and line.split('=',1)[1] in labels]
                         if saved.returncode or '--- PASS: TestGenerationEnqueue' not in saved.stdout or 'enqueue_stage=complete' not in steps:
                             raise AssertionError('Dedicated enqueue test failed at ' + (steps[-1] if steps else 'build_or_start') + '; private output suppressed')
+                        heartbeat = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationHeartbeat$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
+                        heartbeat_labels = {'connections','collection','target','schedule','enqueued','claimed','claim_error','claim_empty','claim_mismatch','first_saved','replay_monotonic','ack_recovered','prestart_rejected','permissions','terminal_rejected','unchanged','complete'}
+                        heartbeat_steps = [line.removeprefix('heartbeat_stage=') for line in (heartbeat.stdout + '\n' + heartbeat.stderr).splitlines() if line.startswith('heartbeat_stage=') and line.removeprefix('heartbeat_stage=') in heartbeat_labels]
+                        if heartbeat.returncode or '--- PASS: TestGenerationHeartbeat' not in heartbeat.stdout or 'complete' not in heartbeat_steps:
+                            raise AssertionError('Dedicated heartbeat test failed at ' + (heartbeat_steps[-1] if heartbeat_steps else 'build_or_start') + '; private output suppressed')
                         print('Scheduler real connection: atomic snapshot/Job, parallel idempotency, stale/off/deleted guards, edit/delete ordering, rollback/ack recovery, least privilege and immutable history: passed', flush=True)
+                        print('Worker real connection: monotonic heartbeat, same/older retry, commit-ack recovery, pre-start/terminal rejection, least privilege and unchanged history/settings: passed', flush=True)
                     expected = json.loads(sql("SELECT json_agg(json_build_object('id',id,'status',status))::text FROM app.generation_jobs WHERE id BETWEEN '00000000000000000000124000' AND '00000000000000000000124999'"))
                     visible = {row['id']: row for row in json.loads(request('/api/generation-jobs', token)[2])['generation_jobs']}
                     assert expected and all(row['id'] in visible and visible[row['id']]['status'] == row['status'] for row in expected)
