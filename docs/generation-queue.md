@@ -17,6 +17,16 @@ Workerが生成したAttempt ID（正規ULID）を1回のclaimの識別子とし
 
 成功claimの再送は元の実行開始を示し、追加実行の許可ではない。Workerは同じIDの実行を並行開始しない。claim後の継続的な生存/成功・失敗確定は後続Worker/監視の責務で、最終書込時にもrunningの照合が必要。取り出したsnapshotは私有データとして扱い、ログへ展開しない。時計はusecaseへ注入し、UTC/microsecondに揃えて試験可能にする。
 
+## 生成入力の構築（Issue #127）
+
+`domain.BuildGenerationSnapshot` は現在設定の値から生成入力だけをJSONへコピーする純粋な内部builderとする。Schedulerが将来、同一transactionで取得した設定を渡し、検証済みJSONとJobを一括保存する。builder単体はCollectionの稼働可否、予定、所有者、設定の読取整合性を判定せず、Jobも作らない。
+
+schema_versionは整数1、research_instruction、initial_lookback_mode、initial_lookback_days、targetsを出力する。aiのdaysはnull、days指定は1〜365とする。有効対象だけをdisplay_order/id順に並べ、id/name/instruction/display_order/sourcesを持つ。sourcesはid/name/url/instructionだけをID順でコピーし、0件は空配列とする。同じURLの別情報源、同値・疎なdisplay_orderを許し、入力の値・順序を変更しない。Collection名はJob列の担当で、現在CollectionのID/name/version/enabled、Schedule/cronをJSONへコピーしない。既存fixtureの付加キーや保存済みsnapshotを変換・書換えしない。
+
+有効対象0件、対象/情報源の不正・重複ID、既存設定条件に合わない名前/指示/URL/lookbackを固定 `ErrGenerationSnapshot` で拒否し、部分JSONを返さない。停止対象の内容は生成へ渡さないため検証対象から除く。20行という設定更新1要求の上限を登録総数上限へ転用しない。生成したバイト列は元スライス/日数ポインターを共有しない。自由文やURLへ入力された秘密の自動検出は保証せず、入力/JSONをログに展開しない。URL検証は保存文字列の構文確認だけで、DNS/取得/SSRF対策は#20の責務である。
+
+最初の正常系は架空設定→有効対象のJSON構築→元設定変更後も構築済みJSON不変。DB・外部通信なしの単体/raceで順序、Unicode/長さ・日数境界、不正/重複、空情報源、同URL、多数対象、許可項目だけの出力を確認する。Job保存/Workerへの接続と実DBでの一括保存の検証は後続に残す。このbuilderだけで保存や実生成の成功を主張しない。
+
 ## 権限と検証
 
 watchbrief_workerをAPIから分離したNOLOGINの最小権限ロールとして管理用の明示準備で作る。新規bootstrapでも同じ準備SQLを使う。通常起動/migrationでrole/passwordを作成・上書きしない。migration22はWorkerだけへJob SELECT/UPDATE(status)、Attemptの必要列SELECT/INSERT、既存整合性triggerが必要とするCollection(id,user_id)とReport(id,generation_attempt_id,updates_started_at)のSELECTを付与する。現在設定のUPDATE、認証表、Report本文、Job INSERT/DELETEや履歴修正は許可しない。Downは追加権限だけを取り消す。

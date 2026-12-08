@@ -529,3 +529,7 @@ migration21でcollection_delete_requests(user_id,request_key,collection_id,expec
 ## PostgreSQL待機キューと実行開始（Issue #19・#124）
 
 GenerationJobをキューとして再利用し、新表/列は追加しない。管理用の明示準備でNOLOGIN Workerロールを追加し、migration22は[claim契約](generation-queue.md)に必要なWorker権限だけを付与/取消する。API権限と既存制約は維持する。Collection行FOR UPDATEのための設定UPDATE権限は与えず、namespace19のAttempt/Collection別advisory lockとJob行FOR UPDATE SKIP LOCKEDを使う。
+
+## 生成入力builder（Issue #127）
+
+[内部契約](generation-queue.md#生成入力の構築issue-127)のJSON構築だけを追加する。テーブル・制約・権限・migrationを変更しない。Jobと入力の同時保存、整合した現在設定の読取と削除競合の排他は、後続Scheduler adapterで同じtransactionへ接続する必要がある。既存のsnapshot・fixtureは書換えない。
