@@ -312,6 +312,14 @@ def main():
                 assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','heartbeat_at','UPDATE')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','heartbeat_at','SELECT')") == 't'
                 assert sql("SELECT has_column_privilege('watchbrief_worker','app.reports','body_markdown','SELECT')") == 'f'
+                isolated_goose('down-to', '24')
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','failure_type','SELECT')") == 'f'
+                sql("BEGIN; SET LOCAL ROLE watchbrief_worker; DO $$ BEGIN BEGIN SELECT failure_type FROM app.generation_attempts; RAISE EXCEPTION 'unexpected failure read'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$; ROLLBACK;")
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','failure_type','UPDATE')") == 't'
+                isolated_goose('up-to', str(expected_version))
+                assert sql("SELECT has_column_privilege('watchbrief_worker','app.generation_attempts','failure_type','SELECT')") == 't'
+                assert sql("SELECT has_column_privilege('watchbrief_api','app.generation_attempts','failure_type','UPDATE')") == 'f'
+                print('Worker migration25 Down/Up: failure classification SELECT removed/restored; UPDATE and API boundary preserved: passed', flush=True)
                 print('Scheduler migration23 and Worker migration24 Down/Up; default NOLOGIN and API/Worker grants preserved: passed', flush=True)
             if queue_claim:
                 assert sql("SELECT rolcanlogin::text FROM pg_roles WHERE rolname='watchbrief_worker'") == 'false'
@@ -510,6 +518,12 @@ def main():
                         heartbeat_steps = [line.removeprefix('heartbeat_stage=') for line in (heartbeat.stdout + '\n' + heartbeat.stderr).splitlines() if line.startswith('heartbeat_stage=') and line.removeprefix('heartbeat_stage=') in heartbeat_labels]
                         if heartbeat.returncode or '--- PASS: TestGenerationHeartbeat' not in heartbeat.stdout or 'complete' not in heartbeat_steps:
                             raise AssertionError('Dedicated heartbeat test failed at ' + (heartbeat_steps[-1] if heartbeat_steps else 'build_or_start') + '; private output suppressed')
+                        failed = subprocess.run(['go', 'test', '-race', '-tags', 'queueintegration', './internal/adapter/postgres', '-run', '^TestGenerationFailure$', '-count=1', '-v'], cwd=ROOT / 'backend', env={**environment, 'WATCHBRIEF_QUEUE_TEST_CONFIG': str(config_path)}, capture_output=True, text=True, timeout=120)
+                        failure_labels = {'connections','collection','target','schedule','enqueued','claimed','claim_error','claim_empty','claim_mismatch','guards','replay','rollback','ack','parallel','heartbeat_race','completion_race','complete'}
+                        failure_steps = [line.removeprefix('failure_stage=') for line in (failed.stdout + '\n' + failed.stderr).splitlines() if line.startswith('failure_stage=') and line.removeprefix('failure_stage=') in failure_labels]
+                        if failed.returncode or '--- PASS: TestGenerationFailure' not in failed.stdout or 'complete' not in failure_steps:
+                            raise AssertionError('Dedicated failure test failed at ' + (failure_steps[-1] if failure_steps else 'build_or_start') + '; private output suppressed')
+                        print('Worker known failure: atomic 3 classifications, replay/parallel, rollback/ack recovery, heartbeat/completion races and immutable settings/history: passed', flush=True)
                         print('Scheduler real connection: atomic snapshot/Job, parallel idempotency, stale/off/deleted guards, edit/delete ordering, rollback/ack recovery, least privilege and immutable history: passed', flush=True)
                         print('Worker real connection: monotonic heartbeat, same/older retry, commit-ack recovery, pre-start/terminal rejection, least privilege and unchanged history/settings: passed', flush=True)
                     expected = json.loads(sql("SELECT json_agg(json_build_object('id',id,'status',status))::text FROM app.generation_jobs WHERE id BETWEEN '00000000000000000000124000' AND '00000000000000000000124999'"))

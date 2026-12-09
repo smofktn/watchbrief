@@ -324,3 +324,7 @@ JobとAttempt双方の成功条件、複数成功Reportの最新選択、さら�
 検証は `make verify-generation-enqueue`。既存Go/Node・Docker/Compose・goose・Chromiumが必要で、既存補助libはBROWSER_LIBRARY_PATHへ指定できる。使い捨てDBに限り架空Scheduler/Worker LOGINを準備し、並列重複、設定版/Schedule/ON条件、設定変更/削除との排他、rollbackとcommit応答喪失、snapshot不変、権限Down/Up・拒否と既存画面回帰を確認する。通常DBの起動/停止・migration・role準備は行わない。
 
 新規bootstrapにはScheduler NOLOGIN roleの準備を追加する。既存環境向けには `make db-provision-generation-scheduler` → migration23が必要だが、これは管理者が明示する操作で通常起動へ混ぜない。既存role/資格情報は上書きしない。本作業では通常環境に適用せず、Schedulerプロセス・LOGIN/資格情報注入も未実装。
+
+## Report保存前のWorker既知失敗（Issue #145）
+
+[内部失敗保存契約](../docs/generation-failure.md)は、既に判明した3分類の保存だけを担当する。明示migration25でWorkerへ再照合用failure_type SELECTを追加し、通常起動には混ぜない。`make verify-generation-enqueue` は既存Scheduler/Worker/heartbeatに加え、原子的失敗・再送・rollback/ack喪失・成功/heartbeat競合・権限Down/Upを専用DBで検証する。失敗判定/loop/timeout/監視/DB外ログ接続は後続。

@@ -304,3 +304,7 @@ Collection削除の統合後、#18の合意済み範囲を要件/担当契約/�
 ## GenerationAttempt heartbeatの単発更新基盤（Issue #142）
 
 Claim済み`running` AttemptのheartbeatをWorkerの実接続から単発更新する。時刻は単調に保ち、同一要求の再送とcommit応答不明を再試行可能にする。既存grantを再利用し、DB状態と既存Report/APIを確認する。呼出周期、timeout、停止監視・失敗確定、常駐Workerは対象外として未決のまま残す。
+
+## Report保存前の既知失敗保存（Issue #145）
+
+既に判明したWorker失敗3分類を[内部保存基盤](generation-failure.md)からJob/Attemptへ原子的に保存する。判定方式やtimeout/停止監視を決めず、既存成功保存・heartbeatとの排他と再送を専用DBで確認する。子PR→親#19→最新head CI後main統合を行い、通常DB/AWS・Issue状態は変更しない。
