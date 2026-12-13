@@ -64,7 +64,7 @@ WatchBriefの主目的は、個人向けの情報整理Webアプリを作るこ�
 | 初期DB製品 | PostgreSQL | 採用。複数プロセスでの利用、自前DBの運用学習、将来同じエンジンでRDSへ移せることを重視。SQLiteは初期の管理が簡単だが、今回の目的から見送る |
 | 初期DBストレージ | OS用とは別のDB用EBSへPostgreSQLのデータを保存し、EC2削除時も保持（`DeleteOnTermination=false`） | 採用。初期はOS用8 GiB・DB用2 GiBのgp3、OS用は終了時削除・DB用は保持。DB用は全体を1つのext4として使う。初回作成の照合・承認と再初期化の禁止は[初期EC2の設計](system-design.md#初期ec2の作成設定と料金issue-21合意済み)に従う。保持中は課金対象。マウント先とUUIDによる起動時マウントは同設計に従う。DBデータの具体配置・権限、未マウント時の起動拒否、保持後の管理・削除手順は構築時に具体化・検証する。バックアップではない |
 | EBS暗号化 | OS用・DB用とも東京リージョンのAWS管理KMS鍵 `aws/ebs` で暗号化する | 採用。初期にはカスタマー管理鍵を作らず管理負担を抑える。構築時に暗号化状態と使用鍵を確認する |
-| DBの具体構成 | ローカルはPostgreSQL 18.6、公式postgres:18.6-bookworm | ローカルで採用。起動・認証・永続データは[ローカルPostgreSQL](local-postgresql.md)を参照。本番版と将来の移行先エンジン（Auroraを含む比較）、サイズ、可用性構成、バックアップ設定、料金見積もりは未決定 |
+| DBの具体構成 | ローカルはPostgreSQL 18.6、公式postgres:18.6-bookworm。初期EC2は18系をPGDGからUbuntuへ直接導入 | 採用。ローカルは[ローカルPostgreSQL](local-postgresql.md)、EC2は[導入方針](system-design.md#初期ec2へのpostgresql導入issue-21合意済み)に従う。本番の具体的なパッケージ版・認証・保存先と将来の移行先エンジン（Auroraを含む比較）、サイズ、可用性構成、バックアップ設定、料金見積もりは未決定 |
 | AI | Amazon Bedrock、OpenAI API、または併用 | 未決定。BedrockはAWS学習との相性から候補 |
 | 情報収集 | AIサービスとは別のWeb検索・取得手段 | 未決定 |
 | 外部URL取得のSSRF対策 | 初期MVPで内部向け接続を拒否し、名前解決後の実接続先・転送先にも適用 | Issue #1で大枠に合意。具体アドレス判定・HTTPクライアント・外部サービス側の制御範囲と試験は #20 へ |
