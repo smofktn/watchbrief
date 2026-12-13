@@ -89,6 +89,25 @@ Issue #53の既存AI実装案は[認証の実装方式](auth-implementation.md)�
 
 ## Issue #21の初回配備範囲（合意済み）
 
+作業は[#21の子Issue一覧](https://github.com/smofktn/watchbrief/issues/21)で追跡する。完了済みの構築も記録対象とし、実施状況・確認方法・未確認の制限は各Issueで管理する。Issueのopen/closedと実施状況を混同しない。
+
+| 子Issue | 担当範囲 |
+|---|---|
+| [#148](https://github.com/smofktn/watchbrief/issues/148) | AWS作業用ログインとSSH管理接続 |
+| [#149](https://github.com/smofktn/watchbrief/issues/149) | EC2・専用ネットワーク・暗号化EBS・Elastic IP |
+| [#150](https://github.com/smofktn/watchbrief/issues/150) | DB用EBSのext4・UUIDマウントとOS再起動後の接続 |
+| [#151](https://github.com/smofktn/watchbrief/issues/151) | PGDGのPostgreSQL本体導入と自動DB作成抑止 |
+| [#152](https://github.com/smofktn/watchbrief/issues/152) | 初回DB作成と未マウント・誤マウント時の起動拒否 |
+| [#153](https://github.com/smofktn/watchbrief/issues/153) | 用途別ロール・Secret・明示migration |
+| [#154](https://github.com/smofktn/watchbrief/issues/154) | 成果物・非root実行・systemd・nginxの配置 |
+| [#155](https://github.com/smofktn/watchbrief/issues/155) | ドメイン・DNS・HTTPS |
+| [#156](https://github.com/smofktn/watchbrief/issues/156) | 初回配備の実ブラウザ受入確認 |
+| [#157](https://github.com/smofktn/watchbrief/issues/157) | 手動更新・稼働版確認・切り戻し |
+| [#158](https://github.com/smofktn/watchbrief/issues/158) | 再起動・停止復旧・保持EBS再接続と最小運用 |
+| [#159](https://github.com/smofktn/watchbrief/issues/159) | 依存機能完成後のJob生成からReport閲覧までの全体確認 |
+
+初回配備の受入確認と、依存機能完成後の全体確認は分ける。子Issueの起票は未合意の具体設定や外部操作の採用・実行承認を意味しない。
+
 DBはPostgreSQL 18系をPGDGからUbuntuへ直接導入する。[導入と初回DB作成を分ける方針](system-design.md#初期ec2へのpostgresql導入issue-21合意済み)に従い、具体手順・実行結果はIssue #21へ記録する。方式の採用を導入・検証済みとは扱わない。
 
 EC2は必要な容量・性能を満たす範囲で最小化し、検証開始は `t3a.micro`・メモリ1 GiB、OS用8 GiB＋DB用2 GiBのgp3とする。[採用した起動設定と料金](system-design.md#初期ec2の作成設定と料金issue-21合意済み)を参照する。認証・DB・OS等を含む使用量を実測し、構成変更は費用と影響を合意してから行う。初回はCollection本体の作成・編集までを含む版を使い、HTTPSのログインから保存・再表示・ログアウトを通す。[利用者向けの確認範囲](product-definition.md#ec2初回配備の確認範囲issue-21合意済み)と[統合・配備・運用の進め方](system-design.md#issue-21の初回配備の進め方合意済み)を参照する。#18の残機能、#19・#20の完成を初回の前提にせず、#21全体に残るJob生成の確認とは区別する。マージ・課金・外部公開はそれぞれ別途明示指示・合意後に実施する。
