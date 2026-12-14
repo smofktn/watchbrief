@@ -7,6 +7,8 @@ import re
 import shlex
 import subprocess
 
+COMMIT = '9e90644ea38f155c77f009b1185cc75642381727'
+
 
 def run(argv):
     result = subprocess.run(argv, capture_output=True, text=True, timeout=45)
@@ -25,8 +27,11 @@ def main():
     target = run(['ssh', *options, host, 'mktemp -d /tmp/watchbrief-db-secrets.XXXXXXXXXX'])
     if re.fullmatch(r'/tmp/watchbrief-db-secrets\.[A-Za-z0-9]{10}', target) is None:
         raise SystemExit('Unexpected staging path; no files transferred.')
-    for name in ('ec2-db-secrets.py', 'ec2-db-operations.mk'):
-        source = directory / name
+    names = ('ec2-db-secrets.py', 'ec2-db-operations.mk',
+             'install-ec2-db-bundle.py', 'ec2-db-provision-roles.py')
+    bundle = directory.parent / '.local' / 'ec2-db' / (COMMIT + '.tar.gz')
+    for source in [*(directory / name for name in names), bundle]:
+        name = source.name
         expected = hashlib.sha256(source.read_bytes()).hexdigest()
         run(['scp', *options, str(source), host + ':' + target + '/' + name])
         output = run(['ssh', *options, host,

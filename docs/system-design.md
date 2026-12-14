@@ -784,9 +784,13 @@ EC2のIAMロールはホストに付くため、OSプロセスを分けるだけ
 - 既存のsecretsディレクトリでファイルが欠けている場合や、生成途中の失敗で空・不完全なファイルが残った場合も、既存の値やDB状態を確認して復旧する。全ファイル喪失時も空の既存ディレクトリを再初期化せず、自動削除・再生成は行わない。ファイルの準備成功はDBへのパスワード設定成功ではなく、DB/ロール作成・migrationと接続試験は別工程とする。
 - 元ファイルは暗号化済みOS用EBS上に置かれるが、OS稼働中は権限で保護する平文ファイルである。root管理者から秘匿するものではない。DB用保持EBSにデータが残っても、OS側Secret喪失時は資格情報再設定が必要。Secretの非公開バックアップ・交換の具体化とSecrets Manager移行は後続で扱う。
 
-操作は一つずつ確認する。手元で `make test-ec2-db-secrets` を実行し、架空の一時ファイルだけで保護・保持・拒否・失敗時の振る舞いを検証する。`make stage-ec2-db-secrets` は既存SSH別名watchbrief（必要な場合だけ `SSH_HOST` で別名を指定）へ公開コードと[EC2用Make入口](../scripts/ec2-db-operations.mk)だけを一時配置し、SHA-256を照合する。配置先を表示するが、実設定へのinstall・Secret生成・DB操作は実行しない。
+操作は一つずつ確認する。手元で `make test-ec2-db-secrets` を実行し、架空の一時ファイルだけで保護・保持・拒否・失敗時の振る舞いを検証する。`make stage-ec2-db-secrets` は既存SSH別名watchbrief（必要な場合だけ `SSH_HOST` で別名を指定）へ公開コード・[EC2用Make入口](../scripts/ec2-db-operations.mk)・固定公開SQLアーカイブを一時配置し、SHA-256を照合する。配置先を表示するが、実設定へのinstall・Secret生成・DB操作は実行しない。
 
-EC2への適用時は既存の同名ファイル・所有者・内容を確認し、準備コードを `/usr/local/libexec/watchbrief/ec2-db-secrets.py`、Make入口を `/usr/local/libexec/watchbrief/db-operations.mk` へroot所有・644で一つずつ配置する。Python 3とmakeの存在を確認する。明示生成は `sudo make -f /usr/local/libexec/watchbrief/db-operations.mk db-secrets-prepare`、以後の読み取り確認は同じ入口の `db-secrets-check` とする。helpが既定で、起動処理や通常checkからSecretを生成しない。実施結果・実機未確認の範囲はIssue #153へ記録する。
+固定版のSQL梱包は `make prepare-ec2-db-bundle`、境界試験は `make test-ec2-db-bundle` とする。EC2転送後はmanifestのcommit・goose版・全ファイルのSHA-256を検査し、固定SQLだけをroot所有の版別ディレクトリへ配置する。絶対パス・`..`・リンク・予期しないファイル・hash不一致を拒否し、異なる既存SQLは上書きしない。
+
+EC2への適用時は既存の同名ファイル・所有者・内容を確認し、準備コードを `/usr/local/libexec/watchbrief/ec2-db-secrets.py`、Make入口を `/usr/local/libexec/watchbrief/db-operations.mk` へroot所有・644で一つずつ配置する。Python 3とmakeの存在を確認する。明示生成は `sudo make -f /usr/local/libexec/watchbrief/db-operations.mk db-secrets-prepare`、以後の読み取り確認は同じ入口の `db-secrets-check` とする。helpが既定で、起動処理や通常checkからSecretを生成しない。
+
+既存 `watchbrief` DBは、owner postgres・UTF8であり、初期読み取り時は対象ロール・app schema・テーブルがない状態だった。既に存在するDBを作り直さず、次の明示DB操作は用途別roleとapp schemaの作成とする。公開bootstrap SQLにWorker/SchedulerのNOLOGIN roleを加え、4つのLOGIN roleへ別々のSecretを一つのtransactionで設定する。Secretはroot専用ファイルから読み、SCRAM-SHA-256 verifierをメモリで作ってSQL stdinへ渡す。平文をSQL・引数・標準出力へ含めない。transaction後、/runの一時0600 passfileを使ってloopback TCP/SCRAM接続を検証し、API roleでDDLが拒否されることも確認する。DBが非空、roleが既存、または状態が前提と違う場合は停止し、自動修復・再初期化をしない。transaction後の接続試験に失敗した場合は再実行せず、読み取り確認を行う。
 
 ### Secret保管と早期移行の意向（移行の具体方式は未決定）
 
