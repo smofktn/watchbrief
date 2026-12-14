@@ -172,3 +172,7 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## CollectionのON/OFF保存（Issue #115）
 
 既存編集モードでON条件の不足を示し、設定と状態を一括保存する。ON中は状態だけをOFFとして保存してから通常設定を編集する。状態保存だけではJobを作らず、生成は#19の担当。[Backend手順](backend/README.md#collectionのonoff保存issue-115)・[編集画面](docs/画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)を参照する。
+
+## EC2のDB起動保護
+
+初回EC2のPostgreSQL作成・UUID設定・起動前チェックとsystemd追加設定は、[Issue #152の手順](docs/system-design.md#初回clusterと起動保護issue-152)を参照してください。`make test-ec2-db-guard` は架空データの試験、`make stage-ec2-db-guard` は公開ファイルの仮配置・読み取り検査です。実設定への適用・DB起動・migrationは自動実行しません。
