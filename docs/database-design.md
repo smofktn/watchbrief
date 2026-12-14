@@ -20,7 +20,7 @@
 ## 保存設計の前提と制約
 
 - 初期DBはPostgreSQLとし、アプリと同じEC2に配置する。将来RDSへ分離する方針にIssue #11で合意し、初期からRDSを使う以前の決定は更新した。認証のローカル対象版・物理型・DBアクセス・migrationは[Issue #53](#issue-53の認証物理スキーマ)で具体化した。将来の移行先エンジン（Auroraを含む比較）、サイズ、可用性構成と他テーブルの物理型等は未決定であり、論理スキーマは維持する。
-- 初期PostgreSQLの正本データは、OS用とは別のDB用EBSに保存し、EC2削除時も保持する（`DeleteOnTermination=false`）。OS用・DB用とも東京リージョンのAWS管理KMS鍵 `aws/ebs` で暗号化する。容量、種類、ファイルシステム、保存場所、権限、マウント、保持後の管理・削除手順は未決定である。詳細は[システム設計](system-design.md#初期ストレージの方針)で扱う。
+- 初期PostgreSQLの正本データは、OS用とは別のDB用EBSに保存し、EC2削除時も保持する（`DeleteOnTermination=false`）。OS用・DB用とも東京リージョンのAWS管理KMS鍵 `aws/ebs` で暗号化する。採用した容量・ext4・マウントと、承認した初回clusterの保存先・権限は[システム設計](system-design.md#初期ストレージの方針)および[起動保護](system-design.md#初回clusterと起動保護issue-152)に従う。保持後の管理・削除手順と実機の検証進捗は別に扱う。
 - 初期PostgreSQLはEC2内部からの接続に限定し、待受設定とSecurity Groupで外部からの直接接続を許可しない。具体的なアドレス・ポート・ソケット方式、DB認証、保存方法、DB管理操作の具体手順は今後設計する。管理接続は[システム設計](system-design.md#初期sshの接続元と認証)を参照する。将来RDSを使う場合も非公開とし、通常のDB接続元をアプリ実行環境に限定する。
 - 予定された生成を `GenerationJob`、workerによる実際の1回の実行を `GenerationAttempt` として分ける。
 - 待機中のJobにはAttemptが存在しない。実行を開始した場合は、成功・失敗にかかわらずAttemptを残す。

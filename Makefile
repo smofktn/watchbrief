@@ -8,13 +8,15 @@ FRONTEND_COMMANDS := frontend-install frontend-dev frontend-build frontend-typec
 BACKEND_COMMANDS := backend-deps backend-dev backend-build backend-fmt backend-test backend-coverage backend-test-db backend-benchmark-password backend-check-input
 BACKEND_DIRECT := verify-generation-enqueue db-provision-generation-scheduler verify-generation-queue db-provision-generation-worker verify-home verify-daily-jobs verify-collection-jobs verify-report-pages seed-report-pages verify-report-markdown seed-markdown-reports verify-collection-schedules verify-collection-sources verify-collection-source-delete verify-schedule-delete verify-watch-target-delete verify-collection-delete verify-collection-state verify-collection-targets verify-watch-target-order verify-watch-target-toggle verify-collection-update verify-collection-creation verify-issue17 password-reset verify-password-reset db-provision-password-resetter user-create verify-user-create verify-login-api verify-logout-api seed-collections verify-collections-api seed-reports verify-reports-api tools-install goose-install sqlc-install sqlc-generate sqlc-vet goose-validate db-prepare db-up db-stop db-status db-bootstrap db-migrate db-migration-status db-version db-verify
 
-.PHONY: help dev verify-dev runtime-install runtime-versions build test check coverage $(FRONTEND_COMMANDS) $(BACKEND_COMMANDS) $(BACKEND_DIRECT)
+.PHONY: help dev verify-dev test-ec2-db-guard stage-ec2-db-guard runtime-install runtime-versions build test check coverage $(FRONTEND_COMMANDS) $(BACKEND_COMMANDS) $(BACKEND_DIRECT)
 
 help:
 	@printf '%s\n' \
 	  'WatchBrief — ルートからの操作' \
 	  '  make dev                           DB・API・画面をまとめて起動（Ctrl+CでAPI・画面終了）' \
 	  '  make verify-dev                    一括起動の順序・中断・異常終了・多重起動を検証' \
+	  '  make test-ec2-db-guard             DBディスク起動チェックを架空データで検証' \
+	  '  make stage-ec2-db-guard            既存SSH接続先へ公開チェックファイルを仮配置・読取確認（適用/起動なし）' \
 	  '  make frontend-dev / backend-dev     画面・APIを別端末で起動' \
 	  '  make frontend-install              Frontend依存を導入' \
 	  '  make backend-deps                  Go依存を取得' \
@@ -82,6 +84,13 @@ dev:
 verify-dev:
 	@$(PYTHON) scripts/verify-dev.py
 
+test-ec2-db-guard:
+	@PYTHONDONTWRITEBYTECODE=1 $(PYTHON) -m unittest discover -s scripts -p 'test_ec2_db_storage_guard.py'
+
+stage-ec2-db-guard: export SSH_HOST := $(or $(SSH_HOST),watchbrief)
+stage-ec2-db-guard:
+	@$(PYTHON) scripts/stage-ec2-db-guard.py
+
 runtime-install:
 	asdf install
 
@@ -92,7 +101,7 @@ build: frontend-build backend-build
 
 test: backend-test frontend-test
 
-check: verify-dev backend-test frontend-typecheck frontend-test
+check: verify-dev test-ec2-db-guard backend-test frontend-typecheck frontend-test
 	git diff --check
 
 coverage: backend-coverage frontend-coverage
