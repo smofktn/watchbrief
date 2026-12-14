@@ -172,3 +172,6 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 ## CollectionのON/OFF保存（Issue #115）
 
 既存編集モードでON条件の不足を示し、設定と状態を一括保存する。ON中は状態だけをOFFとして保存してから通常設定を編集する。状態保存だけではJobを作らず、生成は#19の担当。[Backend手順](backend/README.md#collectionのonoff保存issue-115)・[編集画面](docs/画面仕様/コレクション本体の編集.md#collectionのonoff保存issue-115)を参照する。
+## EC2のDB秘密ファイル準備（Issue #153）
+
+初期のDB接続パスワードはEC2内のroot専用ファイルで保管する。`make test-ec2-db-secrets` は隔離した架空ファイルでの試験、`make stage-ec2-db-secrets` は公開コードだけの仮配置で、実設定やDBを変更しない。EC2への配置と明示生成は[初期DB秘密ファイル](docs/system-design.md#初期db秘密ファイルissue-153)を参照し、一操作ずつ確認する。ローカルDocker用の `make db-bootstrap` をEC2へ流用しない。

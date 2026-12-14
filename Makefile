@@ -10,9 +10,16 @@ BACKEND_DIRECT := verify-generation-enqueue db-provision-generation-scheduler ve
 
 .PHONY: help dev verify-dev runtime-install runtime-versions build test check coverage $(FRONTEND_COMMANDS) $(BACKEND_COMMANDS) $(BACKEND_DIRECT)
 
+BACKEND_EC2 := test-ec2-db-secrets stage-ec2-db-secrets
+.PHONY: $(BACKEND_EC2)
+$(BACKEND_EC2):
+	+@$(MAKE) --no-print-directory -C backend $@
+
 help:
 	@printf '%s\n' \
 	  'WatchBrief — ルートからの操作' \
+	  '  make test-ec2-db-secrets             EC2用秘密ファイル準備を隔離試験' \
+	  '  make stage-ec2-db-secrets            公開コードをSSHで仮配置（適用しない）' \
 	  '  make dev                           DB・API・画面をまとめて起動（Ctrl+CでAPI・画面終了）' \
 	  '  make verify-dev                    一括起動の順序・中断・異常終了・多重起動を検証' \
 	  '  make frontend-dev / backend-dev     画面・APIを別端末で起動' \
@@ -92,7 +99,7 @@ build: frontend-build backend-build
 
 test: backend-test frontend-test
 
-check: verify-dev backend-test frontend-typecheck frontend-test
+check: test-ec2-db-secrets verify-dev backend-test frontend-typecheck frontend-test
 	git diff --check
 
 coverage: backend-coverage frontend-coverage

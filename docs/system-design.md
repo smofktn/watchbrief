@@ -339,7 +339,7 @@ Issue #21の初期SSH鍵は、東京のEC2コンソールで作成する `watchb
 
 EC2に付くIAMロールはホストで共有されるため、プロセスを分けるだけでAWS権限を完全分離できるとは考えない。WorkerだけにBedrock権限を付けたいなど強い分離が必要になれば、別の実行環境やECSのタスクロールなどを移行時に検討する。初期は使うAWSサービスを絞り、秘密情報をメタデータ経由で取得できる範囲も確認する。
 
-初期の秘密情報注入は、Git・成果物・DBの入力スナップショットと分離した、EC2内のroot所有ファイルをsystemdから渡す方式を第一案とする。ファイルは必要なプロセス以外に読ませず、環境変数・systemd credentialsなどの具体方式は[Secretの保管・注入](#secret保管と早期移行の意向具体方式は未決定)と[実装への引き継ぎ](#実装構築への引き継ぎと依存関係)を参照する。シェル引数、履歴、コマンド出力、ログ、画面ファイルに値を残さない。外部APIキー、DB認証情報、認証用Secretは別々に管理する。
+初期の秘密情報注入は、Git・成果物・DBの入力スナップショットと分離する。DB接続パスワードにはroot専用ファイルとsystemd credentialsを採用した。具体方式は[初期DB秘密ファイル](#初期db秘密ファイルissue-153)、移行と他のSecretは[早期移行の意向](#secret保管と早期移行の意向移行の具体方式は未決定)と[実装への引き継ぎ](#実装構築への引き継ぎと依存関係)を参照する。シェル引数、履歴、コマンド出力、ログ、画面ファイルに値を残さない。外部APIキー、DB認証情報、認証用Secretは別々に管理する。
 
 設定変更は「必要項目・型の事前検証→保護された配置→対象プロセスだけ再起動→接続確認→失敗時は前設定へ戻す」の順とする案を提示する。Secret交換・漏えい対応については、その後Issue #1で合意した後段の「Secretの通常交換と漏えい対応」を優先する。旧値が無効化済み・漏えいした場合は、前設定へ戻すだけの切り戻しを行わない。
 
@@ -766,9 +766,23 @@ EC2のIAMロールはホストに付くため、OSプロセスを分けるだけ
 
 一次情報として[AWS IAMのセキュリティ推奨](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)と[systemdの実行環境設定](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)を確認した。構築時には採用するOS・systemd・PostgreSQLとAWSの実設定でも確認する。
 
-### Secret保管と早期移行の意向（具体方式は未決定）
+### 初期DB秘密ファイル（Issue #153）
 
-EC2内の保護ファイル、Parameter StoreのSecureString、Secrets Manager、自前Vaultを比較した。利用者から「EC2の保護ファイルでもすぐSecrets Managerに移行しようかなと思う」と意向が示された。初期の保護ファイル案を前提に、Secrets Managerへの早期移行を目指す意向として記録する。移行時期、初期保管・注入の最終方式、Secrets Managerの具体構成・費用は未決定であり、今回の発言をAWSリソース作成・課金の承認とは扱わない。Parameter Storeを中間段階として導入する決定もしていない。
+[初回配備の合意](product-definition.md#ec2初回配備の確認範囲issue-21合意済み)に従い、DB接続用の初期保管はEC2内の保護ファイルを採用する。後述のSecrets Manager早期移行の意向を撤回するものではない。systemd credentialsは必要なサービスへファイルを渡す仕組みであり、SecretのバックアップやDB側パスワード交換を自動で行う仕組みではない。
+
+- `/etc/watchbrief` とその `secrets` はroot所有・700とする。`secrets` 内の `watchbrief-api-password`、`watchbrief-user-creator-password`、`watchbrief-password-resetter-password`、`watchbrief-migrator-password` はroot所有・600で、用途別に異なる乱数を生成する。postgres管理接続には既存のUnix socket peer認証を使い、管理パスワードを新設しない。Scheduler/Workerは今回NOLOGINのままで、秘密ファイルを発行しない。
+- APIの非root実行と `LoadCredential=` はIssue #154でサービスへ適用する。渡すのはAPI用だけとし、`API_PASSWORD_FILE` に受け渡し先のパスを指定する。元の保管場所をAPIユーザーへ開放せず、秘密値を環境変数へ入れない。管理用3資格情報の実利用は明示的な管理操作に限定する。
+- [準備コード](../scripts/ec2-db-secrets.py)は `prepare` だけが書き込みを行い、引数なしまたは `check` は読み取り確認のみ。root実行と保護権限を要求し、symlink・ハードリンク・不正形式・用途間の同一値を拒否する。既存ファイルを再生成・chmod・削除して修復しない。prepareの多重実行はroot専用lockで拒否し、値や外部エラー全文を表示しない。
+- 既存のsecretsディレクトリでファイルが欠けている場合や、生成途中の失敗で空・不完全なファイルが残った場合も、既存の値やDB状態を確認して復旧する。全ファイル喪失時も空の既存ディレクトリを再初期化せず、自動削除・再生成は行わない。ファイルの準備成功はDBへのパスワード設定成功ではなく、DB/ロール作成・migrationと接続試験は別工程とする。
+- 元ファイルは暗号化済みOS用EBS上に置かれるが、OS稼働中は権限で保護する平文ファイルである。root管理者から秘匿するものではない。DB用保持EBSにデータが残っても、OS側Secret喪失時は資格情報再設定が必要。Secretの非公開バックアップ・交換の具体化とSecrets Manager移行は後続で扱う。
+
+操作は一つずつ確認する。手元で `make test-ec2-db-secrets` を実行し、架空の一時ファイルだけで保護・保持・拒否・失敗時の振る舞いを検証する。`make stage-ec2-db-secrets` は既存SSH別名watchbrief（必要な場合だけ `SSH_HOST` で別名を指定）へ公開コードと[EC2用Make入口](../scripts/ec2-db-operations.mk)だけを一時配置し、SHA-256を照合する。配置先を表示するが、実設定へのinstall・Secret生成・DB操作は実行しない。
+
+EC2への適用時は既存の同名ファイル・所有者・内容を確認し、準備コードを `/usr/local/libexec/watchbrief/ec2-db-secrets.py`、Make入口を `/usr/local/libexec/watchbrief/db-operations.mk` へroot所有・644で一つずつ配置する。Python 3とmakeの存在を確認する。明示生成は `sudo make -f /usr/local/libexec/watchbrief/db-operations.mk db-secrets-prepare`、以後の読み取り確認は同じ入口の `db-secrets-check` とする。helpが既定で、起動処理や通常checkからSecretを生成しない。実施結果・実機未確認の範囲はIssue #153へ記録する。
+
+### Secret保管と早期移行の意向（移行の具体方式は未決定）
+
+EC2内の保護ファイル、Parameter StoreのSecureString、Secrets Manager、自前Vaultを比較した。利用者から「EC2の保護ファイルでもすぐSecrets Managerに移行しようかなと思う」と意向が示された。その後、Issue #153で初期DBパスワードの保護ファイル・systemd credentials方式を前節のとおり採用した。Secrets Managerへの早期移行を目指す意向は維持する。移行時期、Secrets Managerの具体構成・費用は未決定であり、早期移行の意向をAWSリソース作成・課金の承認とは扱わない。Parameter Storeを中間段階として導入する決定もしていない。
 
 移行しやすくする設計案は、アプリのDB接続・AI呼び出し等からSecretの取得処理を分け、保管先の変更を接続処理全体へ広げないことである。例えば、初期は保護ファイル→systemd→アプリ、移行後はSecrets Manager→起動時の取得処理→systemd→アプリとし、アプリの読み方を揃える案がある。アプリからSecrets Managerを直接取得する案とも比較し、追加の取得処理・一時ファイル保護・再起動・取得失敗時の扱いを含めて詳細設計する。この構成案は未合意である。
 
@@ -832,7 +846,7 @@ SSRFの説明を受け、利用者から、内部向けに限らず悪意ある�
 | 認可・失敗制限・記録 | 全APIの所有者確認は維持。回数制限・認証専用記録は初期MVPで作り込まない方針に合意 | 後続改善 #49、独立した監査記録 #46へ。既存ログは#7、最小の認証・認可・入力検証は#17で実装 |
 | 合意済み：データ分類・運用ログ | 公開コード・架空例と、非公開の個人設定・Report・DB・運用ログ・Secretの境界を上記に整理 | #7へログ項目・保持・監視、実装・構築へログ除外と非公開の検証を引き継ぐ |
 | 合意済み：通常実行と管理操作の分離 | 非root実行、DB通常用と管理用の分離、必要時の最小権限IAMロール | EC2ロール共有の限界と通常用の禁止操作を記載。具体ユーザー・ポリシー・プロセス別権限・拒否試験は実装・構築へ |
-| Secretの保管・注入 | 保護ファイルからSecrets Managerへ早期移行したい意向を記録。初期方式・注入の具体案を引き続き設計 | 取得処理の分離を提案。方式・移行時期・費用は未決定。AI未選定のためBedrock権限や特定サービスのキーを先に要求しない |
+| Secretの保管・注入 | 初期DBは[保護ファイル・systemd credentials](#初期db秘密ファイルissue-153)を採用。Secrets Manager早期移行の意向を維持 | APIへの適用は#154、移行の方式・時期・費用は#23で具体化。AI未選定のためBedrock権限や特定サービスのキーを先に要求しない |
 | 合意済み：Secret交換・漏えい対応 | 通常は確認後に旧値失効。漏えい時は停止を許容して無効化を優先し、漏れた旧値へ戻さない | サービス別操作・頻度・新旧併用・失効範囲・停止再開・自動化と試験は詳細設計へ |
 | 合意済み：外部URL取得 | 初期MVPから登録・AI発見URL双方のSSRF対策。内部・メタデータ宛先、DNS解決後の実接続先、リダイレクトを検証 | #20でHTTPクライアント・外部サービスの制御範囲・異常系、#7で取得拒否・部分失敗、#21でネットワークを具体化 |
 | 将来対応：悪意ある外部サイト | #50で追跡。初期SSRFとは別の将来機能 | 危険性の定義・判定方式・誤判定・外部送信・費用と、拒否時の挙動を着手時に具体化 |
