@@ -768,6 +768,14 @@ EC2のIAMロールはホストに付くため、OSプロセスを分けるだけ
 
 ### 初期DB秘密ファイル（Issue #153）
 
+#### DB初期設定SQLの固定
+
+`make prepare-ec2-db-bundle` はIssue #153で合意したアプリcommitをGitオブジェクトから読み、公開のbootstrap SQL・Worker/SchedulerのNOLOGINロールSQL・goose migration1〜25だけを `.local/ec2-db/` のcommit別アーカイブへ保存する。現在のブランチや作業中のSQL、秘密ファイル、DB実データ、ログは梱包しない。manifestにアプリcommit・最終migration番号・goose版と全SQLのSHA-256を含める。既存アーカイブが異なる場合は上書きせず停止する。
+
+これはDBへ適用する素材の固定であり、EC2転送・展開・DB作成・bootstrap・migrationを実行する操作ではない。SQLファイル名の `bootstrap-local-roles.sql` は既存公開SQLの名称であり、Docker用のPythonラッパーを本番で実行する意味ではない。実機への初期設定入口と、適用・権限・再適用/失敗後確認は別途準備する。`make test-ec2-db-bundle` は架空SQL・一時ファイルで梱包範囲・固定commit・再現性・既存成果物保持を試験する。SQLやmigration自体の変更は行わない。
+
+#### 秘密ファイルの保管・準備
+
 [初回配備の合意](product-definition.md#ec2初回配備の確認範囲issue-21合意済み)に従い、DB接続用の初期保管はEC2内の保護ファイルを採用する。後述のSecrets Manager早期移行の意向を撤回するものではない。systemd credentialsは必要なサービスへファイルを渡す仕組みであり、SecretのバックアップやDB側パスワード交換を自動で行う仕組みではない。
 
 - `/etc/watchbrief` とその `secrets` はroot所有・700とする。`secrets` 内の `watchbrief-api-password`、`watchbrief-user-creator-password`、`watchbrief-password-resetter-password`、`watchbrief-migrator-password` はroot所有・600で、用途別に異なる乱数を生成する。postgres管理接続には既存のUnix socket peer認証を使い、管理パスワードを新設しない。Scheduler/Workerは今回NOLOGINのままで、秘密ファイルを発行しない。
