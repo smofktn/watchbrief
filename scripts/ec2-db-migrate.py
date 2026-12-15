@@ -20,7 +20,7 @@ ARTIFACT = Path('/usr/local/share/watchbrief/db') / COMMIT
 GOOSE = Path('/usr/local/libexec/watchbrief/goose-' + GOOSE_VERSION)
 SECRET_DIR = Path('/etc/watchbrief/secrets')
 SECRET_NAME = 'watchbrief-migrator-password'
-LOCK = Path('/run/lock/watchbrief-db-migration.lock')
+LOCK = Path('/run/watchbrief-db-migration/migration.lock')
 TOKEN = re.compile(rb'[A-Za-z0-9_-]{43}\n')
 MIGRATION = re.compile(r'([0-9]{6})_[a-z0-9_]+\.sql')
 
@@ -119,8 +119,8 @@ def read_secret():
 
 
 def lock_file():
-    LOCK.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
-    safe_directory(LOCK.parent, mode=0o755)
+    LOCK.parent.mkdir(mode=0o700, exist_ok=True)
+    safe_directory(LOCK.parent, mode=0o700)
     fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     info = os.fstat(fd)
     require(stat.S_ISREG(info.st_mode) and info.st_uid == 0
