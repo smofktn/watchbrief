@@ -10,9 +10,19 @@ BACKEND_DIRECT := verify-generation-enqueue db-provision-generation-scheduler ve
 
 .PHONY: help dev verify-dev runtime-install runtime-versions build test check coverage $(FRONTEND_COMMANDS) $(BACKEND_COMMANDS) $(BACKEND_DIRECT)
 
+.PHONY: build-ec2-release install-ec2-initial-release
+build-ec2-release:
+	@bash scripts/build-ec2-release.sh
+
+install-ec2-initial-release:
+	@$(PYTHON) scripts/install-ec2-initial-release.py
+
+.DEFAULT_GOAL := help
 help:
 	@printf '%s\n' \
 	  'WatchBrief — ルートからの操作' \
+	  '  make build-ec2-release             固定版のEC2向け画面・Go成果物を手元で梱包' \
+	  '  make install-ec2-initial-release   固定版をEC2へ初回配置（サービス起動なし）' \
 	  '  make dev                           DB・API・画面をまとめて起動（Ctrl+CでAPI・画面終了）' \
 	  '  make verify-dev                    一括起動の順序・中断・異常終了・多重起動を検証' \
 	  '  make frontend-dev / backend-dev     画面・APIを別端末で起動' \

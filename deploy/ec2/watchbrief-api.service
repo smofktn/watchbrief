@@ -1,0 +1,30 @@
+[Unit]
+Description=WatchBrief API
+After=postgresql@18-main.service
+Requires=postgresql@18-main.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=watchbrief-api
+WorkingDirectory=/opt/watchbrief/current
+EnvironmentFile=/etc/watchbrief/api.env
+Environment=API_ADDR=127.0.0.1:8080
+LoadCredential=api-password:/etc/watchbrief/secrets/watchbrief-api-password
+RuntimeDirectory=watchbrief-api
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/bash /usr/local/libexec/watchbrief/start-api.sh
+ExecStartPost=/usr/bin/bash /usr/local/libexec/watchbrief/check-api-ready.sh
+TimeoutStartSec=25s
+TimeoutStopSec=15s
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
+
+[Install]
+WantedBy=multi-user.target
