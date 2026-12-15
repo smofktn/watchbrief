@@ -11,6 +11,7 @@ import re
 import secrets
 import stat
 import subprocess
+import sys
 import tempfile
 
 COMMIT = '9e90644ea38f155c77f009b1185cc75642381727'

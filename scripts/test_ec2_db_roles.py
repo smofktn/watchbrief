@@ -7,6 +7,7 @@ import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,14 @@ spec.loader.exec_module(module)
 
 
 class RolePreparationTests(unittest.TestCase):
+    def test_cli_help_runs_without_database_access(self):
+        result = subprocess.run(
+            [sys.executable, str(Path(__file__).with_name('ec2-db-provision-roles.py')), '--help'],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('{provision,check}', result.stdout)
+
     def test_scram_verifier_derivation_and_unique_salts(self):
         password = b'fictional-password-123456789012345678901234'
         salt = bytes(range(16))
