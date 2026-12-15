@@ -20,6 +20,14 @@ COVERAGE_DIR := $(PROJECT_ROOT)/.local/coverage/backend
 help:
 	@printf '%s\n' \
 	  'Backend — このディレクトリで実行（DB操作もここで管理）' \
+	  '  make test-ec2-db-secrets   EC2用秘密ファイル準備を隔離した架空ファイルで試験' \
+	  '  make stage-ec2-db-secrets  公開コード・固定SQL・GooseをSSHで仮配置（適用しない）' \
+	  '  make prepare-ec2-db-bundle 固定commitの公開SQLを梱包（DB操作・転送なし）' \
+	  '  make test-ec2-db-bundle    DB成果物の境界・保持を隔離試験' \
+	  '  make test-ec2-db-bundle-install 固定DB SQLの安全な配置試験' \
+	  '  make test-ec2-db-roles     SCRAM/権限準備処理の隔離試験' \
+	  '  make test-ec2-db-migrate   固定migration入口の隔離試験' \
+	  '  make test-ec2-goose-install Goose配置の隔離試験' \
 	  '  make dev                  API起動（APP_ORIGINで画面Originを指定可能）' \
 	  '  make deps                 Go依存をlock情報に従って取得' \
 	  '  make build                APIとUser作成・再設定CLIを.local/binへビルド' \
@@ -156,6 +164,33 @@ db-status:
 
 db-bootstrap:
 	cd "$(PROJECT_ROOT)" && $(PYTHON) scripts/bootstrap-postgres-roles.py
+
+.PHONY: test-ec2-db-secrets stage-ec2-db-secrets
+.PHONY: test-ec2-db-bundle prepare-ec2-db-bundle
+.PHONY: test-ec2-db-bundle-install test-ec2-db-roles test-ec2-db-migrate test-ec2-goose-install
+test-ec2-db-bundle-install:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_db_bundle_install.py"
+
+test-ec2-db-roles:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_db_roles.py"
+
+test-ec2-db-migrate:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_db_migrate.py"
+
+test-ec2-goose-install:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_goose_install.py"
+
+test-ec2-db-bundle:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_db_bundle.py"
+
+prepare-ec2-db-bundle:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/prepare-ec2-db-bundle.py"
+
+test-ec2-db-secrets:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/test_ec2_db_secrets.py"
+
+stage-ec2-db-secrets:
+	$(PYTHON) "$(PROJECT_ROOT)/scripts/stage-ec2-db-secrets.py"
 
 db-migrate:
 	cd "$(PROJECT_ROOT)" && $(PYTHON) scripts/migrate-postgres.py up
