@@ -175,6 +175,6 @@ Collection本体の編集は版10の明示migration後、停止中の詳細か�
 
 ## EC2のDB秘密ファイル準備（Issue #153）
 
-初期のDB接続パスワードはEC2内のroot専用ファイルで保管する。`make test-ec2-db-secrets` は隔離した架空ファイルでの試験、`make stage-ec2-db-secrets` は公開コードと固定版SQLの仮配置で、実設定やDBを変更しない。EC2への配置と明示生成は[初期DB秘密ファイル](docs/system-design.md#初期db秘密ファイルissue-153)を参照し、一操作ずつ確認する。ローカルDocker用の `make db-bootstrap` をEC2へ流用しない。
+初期のDB接続パスワードはEC2内のroot専用ファイルで保管する。`make test-ec2-db-secrets` は隔離した架空ファイルでの試験、`make stage-ec2-db-secrets` は公開コード・固定版SQL・checksum確認済みGooseの仮配置で、実設定やDBを変更しない。EC2での配置、用途別ロール作成、固定版migrationの確認/明示適用は[初期DB秘密ファイルとmigration](docs/system-design.md#初期db秘密ファイルissue-153)を参照し、一操作ずつ確認する。ローカルDocker用の `make db-bootstrap` をEC2へ流用しない。
 
 `make prepare-ec2-db-bundle` は合意したアプリcommitの公開bootstrap SQLとmigration1〜25だけを `.local/ec2-db/` へ梱包する。作業中のファイル・秘密ファイルは含めず、DB操作やEC2への転送は行わない。`make test-ec2-db-bundle` で固定版・梱包対象・既存成果物の保持を隔離試験する。

@@ -784,13 +784,25 @@ EC2のIAMロールはホストに付くため、OSプロセスを分けるだけ
 - 既存のsecretsディレクトリでファイルが欠けている場合や、生成途中の失敗で空・不完全なファイルが残った場合も、既存の値やDB状態を確認して復旧する。全ファイル喪失時も空の既存ディレクトリを再初期化せず、自動削除・再生成は行わない。ファイルの準備成功はDBへのパスワード設定成功ではなく、DB/ロール作成・migrationと接続試験は別工程とする。
 - 元ファイルは暗号化済みOS用EBS上に置かれるが、OS稼働中は権限で保護する平文ファイルである。root管理者から秘匿するものではない。DB用保持EBSにデータが残っても、OS側Secret喪失時は資格情報再設定が必要。Secretの非公開バックアップ・交換の具体化とSecrets Manager移行は後続で扱う。
 
-操作は一つずつ確認する。手元で `make test-ec2-db-secrets` を実行し、架空の一時ファイルだけで保護・保持・拒否・失敗時の振る舞いを検証する。`make stage-ec2-db-secrets` は既存SSH別名watchbrief（必要な場合だけ `SSH_HOST` で別名を指定）へ公開コード・[EC2用Make入口](../scripts/ec2-db-operations.mk)・固定公開SQLアーカイブを一時配置し、SHA-256を照合する。配置先を表示するが、実設定へのinstall・Secret生成・DB操作は実行しない。
+操作は一つずつ確認する。手元で `make test-ec2-db-secrets` を実行し、架空の一時ファイルだけで保護・保持・拒否・失敗時の振る舞いを検証する。`make stage-ec2-db-secrets` は既存SSH別名watchbrief（必要な場合だけ `SSH_HOST` で別名を指定）へ公開コード・[EC2用Make入口](../scripts/ec2-db-operations.mk)・固定公開SQLアーカイブ・checksum確認済みGoose実行ファイルを一時配置し、各ファイルのSHA-256を照合する。配置先を表示するが、実設定へのinstall・Secret生成・DB操作は実行しない。
 
 固定版のSQL梱包は `make prepare-ec2-db-bundle`、境界試験は `make test-ec2-db-bundle` とする。EC2転送後はmanifestのcommit・goose版・全ファイルのSHA-256を検査し、固定SQLだけをroot所有の版別ディレクトリへ配置する。絶対パス・`..`・リンク・予期しないファイル・hash不一致を拒否し、異なる既存SQLは上書きしない。
 
 EC2への適用時は既存の同名ファイル・所有者・内容を確認し、準備コードを `/usr/local/libexec/watchbrief/ec2-db-secrets.py`、Make入口を `/usr/local/libexec/watchbrief/db-operations.mk` へroot所有・644で一つずつ配置する。Python 3とmakeの存在を確認する。明示生成は `sudo make -f /usr/local/libexec/watchbrief/db-operations.mk db-secrets-prepare`、以後の読み取り確認は同じ入口の `db-secrets-check` とする。helpが既定で、起動処理や通常checkからSecretを生成しない。
 
 既存 `watchbrief` DBは、owner postgres・UTF8であり、初期読み取り時は対象ロール・app schema・テーブルがない状態だった。既に存在するDBを作り直さず、次の明示DB操作は用途別roleとapp schemaの作成とする。公開bootstrap SQLにWorker/SchedulerのNOLOGIN roleを加え、4つのLOGIN roleへ別々のSecretを一つのtransactionで設定する。Secretはroot専用ファイルから読み、SCRAM-SHA-256 verifierをメモリで作ってSQL stdinへ渡す。平文をSQL・引数・標準出力へ含めない。transaction後、/runの一時0600 passfileを使ってloopback TCP/SCRAM接続を検証し、API roleでDDLが拒否されることも確認する。DBが非空、roleが既存、または状態が前提と違う場合は停止し、自動修復・再初期化をしない。transaction後の接続試験に失敗した場合は再実行せず、読み取り確認を行う。
+
+### 固定版migrationの明示適用
+
+固定SQLアーカイブのmanifestでapp commit `9e90644ea38f155c77f009b1185cc75642381727`、goose `v3.29.0`、migration 1〜25と各SQL SHA-256を照合する。Goose実行ファイルも公式checksumで確認したamd64版に固定し、配置時にSHA-256とversionを再確認する。秘密値を含むmigration用パスワードはroot専用ファイルから読み、`/run` 内のroot専用一時passfileでloopback PostgreSQLへ渡す。接続先・DB名・migrationディレクトリ・適用範囲をコマンド引数から自由に変更できる形にしない。
+
+EC2用入口はmigration状態確認 `db-migration-status`・版確認 `db-migration-version`・前進適用 `db-migrate` に限定する。Down/reset/redo/up-to等を入口に設けない。DB/schema所有者・goose台帳の連続性・最大版を確認してからupし、完了後は版25を再確認する。既存DBが空でもGooseの `status` は台帳を作るため、そのまま読み取り確認に使わない。台帳がない場合はSQLの読み取りだけでversion 0・pending 25件を返し、台帳が存在する時だけGoose statusを呼ぶ。
+
+各Up migrationは通常のtransactionで適用される。失敗時はGooseの出力詳細を公開せず停止し、同じ `db-migrate` を自動再実行しない。まずmigration status/version・systemd/PostgreSQLログを確認する。既に適用済みの版はgoose台帳により飛ばして次の未適用migrationから進められるが、エラーの原因・現DB状態を読み取り確認した後に明示再実行する。Downはデータ復元ではなく、既存データを消す可能性もあるため初期配備の復旧手段にしない。DB migration後の前版アプリ互換性は別途確認し、アプリの切戻しだけでDBが戻るとは扱わない。
+
+初回適用後の `db-roles-check` は各LOGIN roleのTCP/SCRAM接続、User作成・API・パスワード再設定の許可操作（単一transactionでの架空行作成/更新後rollback）と禁止操作、APIのDDL拒否、migration roleのrole作成拒否を実際のDB権限で確認する。これは許可操作をtransaction内で試すため永続変更は残さないが、検査中はDBへ一時的に書き込む。テーブルがまだない時点の確認は接続・初期ロール状態までに限り、migration後に同じコマンドを再実行する。検査用データはtransaction rollbackし、DBへ残さない。
+
+この段階のコマンド入口・isolated試験を追加した時点では、EC2へのmigration適用や権限検査結果を成功として扱わない。利用者がDB role作成とmigrationを明示承認した後、一操作ずつ実施し、適用版・実権限の結果を記録する。
 
 ### Secret保管と早期移行の意向（移行の具体方式は未決定）
 

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import stat
 import subprocess
 import tempfile
@@ -94,10 +95,12 @@ def runner():
     return ['/usr/sbin/runuser', '-u', 'postgres', '--', binary]
 
 
-def run_psql(sql, database='watchbrief'):
+def run_psql(sql, database='watchbrief', single_transaction=True):
     env = {'PATH': '/usr/bin:/bin', 'HOME': '/var/lib/postgresql', 'LANG': 'C.UTF-8'}
-    result = subprocess.run(runner() + ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1',
-                                        '--single-transaction', '-d', database],
+    options = ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1']
+    if single_transaction:
+        options.append('--single-transaction')
+    result = subprocess.run(runner() + options + ['-d', database],
                             input=sql, capture_output=True, text=True, timeout=45, env=env)
     return result
 
@@ -139,13 +142,89 @@ def verify_auth(values):
             require(auth.returncode == 0 and auth.stdout.strip() == role,
                     'role_authentication_failed')
         api = subprocess.run(['/usr/bin/psql', '-X', '-q', '-A', '-t', '-w',
+                              '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose',
                               '-h', '127.0.0.1', '-p', '5432', '-U', 'watchbrief_api',
                               '-d', 'watchbrief', '-c',
                               'BEGIN; CREATE TABLE app.ec2_permission_probe(id integer); ROLLBACK;'],
                              capture_output=True, text=True, timeout=15,
                              env={'PATH': '/usr/bin:/bin', 'HOME': '/root', 'LANG': 'C.UTF-8',
                                   'PGPASSFILE': str(passfile)})
-        require(api.returncode != 0, 'api_ddl_was_unexpectedly_allowed')
+        require(api.returncode != 0 and '42501' in api.stderr,
+                'api_ddl_was_unexpectedly_allowed')
+        tables = run_psql("SELECT to_regclass('app.users') IS NOT NULL;")
+        require(tables.returncode == 0, 'application_schema_check_failed')
+        if tables.stdout.strip() == 't':
+            verify_permission_operations(values, passfile)
+
+
+def ulid():
+    alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+    value = int.from_bytes(secrets.token_bytes(16), 'big')
+    result = ['0'] * 26
+    for index in range(25, -1, -1):
+        result[index] = alphabet[value & 31]
+        value >>= 5
+    return ''.join(result)
+
+
+def verify_permission_operations(values, passfile):
+    user_id = ulid()
+    api_session = ulid()
+    reset_session = ulid()
+    login_id = 'ec2_permission_probe_' + secrets.token_hex(12)
+    sql = f"""BEGIN;
+      SET LOCAL ROLE watchbrief_user_creator;
+      INSERT INTO app.users (id, login_id, password_hash)
+        VALUES ('{user_id}', '{login_id}', 'fictional-probe-hash');
+      RESET ROLE;
+      SET LOCAL ROLE watchbrief_api;
+      SELECT id FROM app.users WHERE id='{user_id}';
+      SELECT id FROM app.auth_sessions LIMIT 0;
+      INSERT INTO app.auth_sessions (id, user_id, token_hash)
+        VALUES ('{api_session}', '{user_id}', decode(repeat('ab', 32), 'hex'));
+      DELETE FROM app.auth_sessions WHERE id='{api_session}';
+      INSERT INTO app.auth_sessions (id, user_id, token_hash)
+        VALUES ('{reset_session}', '{user_id}', decode(repeat('cd', 32), 'hex'));
+      RESET ROLE;
+      SET LOCAL ROLE watchbrief_password_resetter;
+      SELECT id, login_id FROM app.users WHERE id='{user_id}';
+      UPDATE app.users SET password_hash='fictional-updated-hash', updated_at=CURRENT_TIMESTAMP
+        WHERE id='{user_id}';
+      SELECT user_id FROM app.auth_sessions WHERE user_id='{user_id}';
+      DELETE FROM app.auth_sessions WHERE user_id='{user_id}';
+      ROLLBACK;"""
+    result = run_psql(sql, single_transaction=False)
+    require(result.returncode == 0, 'allowed_role_operation_failed')
+
+    role_probe = 'watchbrief_ec2_role_probe_' + secrets.token_hex(8)
+    denied = (
+        ('watchbrief_api', 'BEGIN; UPDATE app.users SET password_hash=\'x\' WHERE false; ROLLBACK;'),
+        ('watchbrief_api', 'BEGIN; CREATE TABLE app.ec2_permission_probe(id integer); ROLLBACK;'),
+        ('watchbrief_api',
+         "INSERT INTO app.users (id, login_id, password_hash) SELECT '00000000000000000000000000', 'probe', 'x' WHERE false;"),
+        ('watchbrief_user_creator', 'SELECT id FROM app.users LIMIT 0;'),
+        ('watchbrief_user_creator', 'DELETE FROM app.users WHERE false;'),
+        ('watchbrief_user_creator', 'SELECT id FROM app.auth_sessions LIMIT 0;'),
+        ('watchbrief_password_resetter',
+         "INSERT INTO app.users (id, login_id, password_hash) SELECT '00000000000000000000000000', 'probe', 'x' WHERE false;"),
+        ('watchbrief_password_resetter', 'SELECT password_hash FROM app.users LIMIT 0;'),
+        ('watchbrief_password_resetter', "UPDATE app.users SET login_id='probe' WHERE false;"),
+        ('watchbrief_password_resetter', 'DELETE FROM app.users WHERE false;'),
+        ('watchbrief_password_resetter',
+         "INSERT INTO app.auth_sessions (id,user_id,token_hash) SELECT '00000000000000000000000000', '00000000000000000000000000', decode(repeat('aa',32),'hex') WHERE false;"),
+        ('watchbrief_migrator', f'BEGIN; CREATE ROLE {role_probe} NOLOGIN; ROLLBACK;'),
+    )
+    for role, statement in denied:
+        result = subprocess.run(
+            ['/usr/bin/psql', '-X', '-q', '-A', '-t', '-w', '-v', 'ON_ERROR_STOP=1',
+             '-v', 'VERBOSITY=verbose',
+             '-h', '127.0.0.1', '-p', '5432', '-U', role, '-d', 'watchbrief',
+             '-c', statement], capture_output=True, text=True, timeout=15,
+            env={'PATH': '/usr/bin:/bin', 'HOME': '/root', 'LANG': 'C.UTF-8',
+                 'PGPASSFILE': str(passfile)},
+        )
+        require(result.returncode != 0 and '42501' in result.stderr,
+                'forbidden_role_operation_was_allowed')
 
 
 def credentials():

@@ -67,5 +67,38 @@ class RolePreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(module.Rejected, 'database_not_empty_or_roles_exist'):
                 module.preflight()
 
+    def test_runtime_permission_probes_use_rollback_and_expect_denials(self):
+        with patch.object(module, 'run_psql', return_value=type('Result', (), {
+                'returncode': 0, 'stdout': ''})()) as run_psql, \
+                patch.object(module.subprocess, 'run', return_value=type('Result', (), {
+                    'returncode': 3, 'stdout': '', 'stderr': 'ERROR:  42501: permission denied'})()) as run:
+            module.verify_permission_operations({}, Path('/run/fictional-pgpass'))
+        allowed_sql = run_psql.call_args.args[0]
+        self.assertIn('BEGIN;', allowed_sql)
+        self.assertIn('ROLLBACK;', allowed_sql)
+        self.assertIn('DELETE FROM app.auth_sessions WHERE user_id=', allowed_sql)
+        for role in ('watchbrief_api', 'watchbrief_user_creator', 'watchbrief_password_resetter'):
+            self.assertIn('SET LOCAL ROLE ' + role, allowed_sql)
+        self.assertEqual(run.call_count, 12)
+        for call in run.call_args_list:
+            arguments = call.args[0]
+            self.assertIn('-v', arguments)
+            self.assertIn('ON_ERROR_STOP=1', arguments)
+            self.assertEqual(call.kwargs['env']['PGPASSFILE'], '/run/fictional-pgpass')
+
+    def test_permission_probe_stops_if_expected_operation_fails_or_denial_is_allowed(self):
+        with patch.object(module, 'run_psql', return_value=type('Result', (), {
+                'returncode': 1, 'stdout': '', 'stderr': ''})()), \
+                patch.object(module.subprocess, 'run') as run:
+            with self.assertRaisesRegex(module.Rejected, 'allowed_role_operation_failed'):
+                module.verify_permission_operations({}, Path('/run/fictional-pgpass'))
+            run.assert_not_called()
+        with patch.object(module, 'run_psql', return_value=type('Result', (), {
+                'returncode': 0, 'stdout': ''})()), \
+                patch.object(module.subprocess, 'run', return_value=type('Result', (), {
+                    'returncode': 0, 'stdout': '', 'stderr': ''})()):
+            with self.assertRaisesRegex(module.Rejected, 'forbidden_role_operation_was_allowed'):
+                module.verify_permission_operations({}, Path('/run/fictional-pgpass'))
+
 if __name__ == '__main__':
     unittest.main()
